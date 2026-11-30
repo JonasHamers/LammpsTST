@@ -10,10 +10,6 @@ constexpr double kSpring = 10.0;
 constexpr double kAngleSpring = 10.0;
 constexpr double kTheta0Deg = 180.0;
 
-constexpr double kEpsilon = 1.0;
-constexpr double kSigma = 1.0;
-constexpr double kLjCut = 1.12246;
-
 constexpr double kTemperature = 1.0;
 constexpr double kDamping = 1.0;
 constexpr double kTimestep = 0.005;
@@ -59,19 +55,12 @@ int main(int argc, char **argv)
     ok = ok && run_command(lmp, "group mobile type 1");
     ok = ok && run_command(lmp, "group boundary_beads type 2");
 
-    ok = ok && run_command(lmp, "special_bonds lj 0.0 1.0 1.0");
-    ok = ok && run_command(lmp, "pair_style lj/cut " + std::to_string(kLjCut));
-    ok = ok && run_command(lmp, "pair_coeff * * " + std::to_string(kEpsilon) + " " +
-                                 std::to_string(kSigma));
     ok = ok && run_command(lmp, "bond_style harmonic");
     ok = ok && run_command(lmp, "bond_coeff 1 " + std::to_string(0.5 * kSpring) + " " +
                                  std::to_string(spacing));
     ok = ok && run_command(lmp, "angle_style harmonic");
     ok = ok && run_command(lmp, "angle_coeff 1 " + std::to_string(kAngleSpring) + " " +
                                  std::to_string(kTheta0Deg));
-
-    ok = ok && run_command(lmp, "neighbor 0.3 bin");
-    ok = ok && run_command(lmp, "neigh_modify every 1 delay 0 check yes");
 
     ok = ok && run_command(lmp, "fix freeze boundary_beads setforce 0.0 0.0 0.0");
     ok = ok && run_command(lmp, "velocity boundary_beads set 0.0 0.0 0.0");

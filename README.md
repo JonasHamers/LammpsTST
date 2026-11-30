@@ -20,9 +20,11 @@ Two separate programs, both using the LAMMPS C library interface:
   boundary condition. Beads of type 1 move under hookean springs
   (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS' harmonic bond
   gives F = -2K(r - r0), so K = k_spring/2 yields F = -k_spring(r - r0)),
-  angular springs (`angle_style harmonic`, `theta0 = 180` degrees), LJ
-  excluded volume, minimization, then NVE + Langevin dynamics, with the beads
-  kept in the z midplane via `fix enforce2d`.
+  angular springs (`angle_style harmonic`, `theta0 = 180` degrees), then
+  NVE + Langevin dynamics, with the beads kept in the z midplane via
+  `fix enforce2d`. There are no pair interactions between beads for now,
+  so initial overlaps are harmless (add e.g. `pair_style lj/cut` and
+  `special_bonds lj 0.0 1.0 1.0` later if excluded volume is wanted).
 
 ## Parameters
 
