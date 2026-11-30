@@ -51,9 +51,12 @@ int main(int argc, char **argv)
     ok = ok && run_command(lmp, "units lj");
     ok = ok && run_command(lmp, "atom_style molecular");
     ok = ok && run_command(lmp, "atom_modify map yes");
-    ok = ok && run_command(lmp, "boundary p p f");
+    ok = ok && run_command(lmp, "boundary f f f");
     ok = ok && run_command(lmp, "log fibers.log");
     ok = ok && run_command(lmp, "read_data " + data_file);
+
+    ok = ok && run_command(lmp, "group mobile type 1");
+    ok = ok && run_command(lmp, "group boundary_beads type 2");
 
     ok = ok && run_command(lmp, "special_bonds lj 0.0 1.0 1.0");
     ok = ok && run_command(lmp, "pair_style lj/cut " + std::to_string(kLjCut));
@@ -69,15 +72,15 @@ int main(int argc, char **argv)
     ok = ok && run_command(lmp, "neighbor 0.3 bin");
     ok = ok && run_command(lmp, "neigh_modify every 1 delay 0 check yes");
 
-    ok = ok && run_command(lmp, "minimize 1.0e-4 1.0e-6 1000 10000");
-
-    ok = ok && run_command(lmp, "fix integrator all nve");
-    ok = ok && run_command(lmp, "fix thermostat all langevin " +
+    ok = ok && run_command(lmp, "fix freeze boundary_beads setforce 0.0 0.0 0.0");
+    ok = ok && run_command(lmp, "velocity boundary_beads set 0.0 0.0 0.0");
+    ok = ok && run_command(lmp, "fix integrator mobile nve");
+    ok = ok && run_command(lmp, "fix thermostat mobile langevin " +
                                     std::to_string(kTemperature) + " " +
                                     std::to_string(kTemperature) + " " +
                                     std::to_string(kDamping) + " 48279");
-    ok = ok && run_command(lmp, "fix 2d all enforce2d");
-    ok = ok && run_command(lmp, "velocity all create " + std::to_string(kTemperature) +
+    ok = ok && run_command(lmp, "fix 2d mobile enforce2d");
+    ok = ok && run_command(lmp, "velocity mobile create " + std::to_string(kTemperature) +
                                     " 12345 mom yes rot no dist gaussian");
     ok = ok && run_command(lmp, "timestep " + std::to_string(kTimestep));
     ok = ok && run_command(lmp, "thermo " + std::to_string(kThermoEvery));

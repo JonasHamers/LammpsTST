@@ -1,5 +1,6 @@
 #include "initial_conditions.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -19,10 +20,18 @@ struct Vec3 {
 struct FiberSystem {
     std::vector<Vec3> bead_positions;
     std::vector<int> fiber_of_bead;
+    std::vector<int> bead_type;
     std::vector<std::array<int, 2>> bonds;
     std::vector<std::array<int, 3>> angles;
     Vec3 box = {0.0, 0.0, 0.0};
 };
+
+bool bead_is_in_edge_ring(const Vec3 &p, const FiberParameters &params)
+{
+    const double frame_min = params.box_extension;
+    const double frame_max = params.box_extension + params.placement_region;
+    return p.x < frame_min || p.x > frame_max || p.y < frame_min || p.y > frame_max;
+}
 
 FiberSystem build_fiber_system(const FiberParameters &params)
 {
@@ -41,6 +50,7 @@ FiberSystem build_fiber_system(const FiberParameters &params)
 
     system.bead_positions.reserve(params.fibers * params.beads_per_fiber);
     system.fiber_of_bead.reserve(params.fibers * params.beads_per_fiber);
+    system.bead_type.reserve(params.fibers * params.beads_per_fiber);
 
     for (int f = 0; f < params.fibers; ++f) {
         const double center_x = center_dist(rng);
@@ -51,10 +61,12 @@ FiberSystem build_fiber_system(const FiberParameters &params)
 
         for (int b = 0; b < params.beads_per_fiber; ++b) {
             const double offset = (b - middle_bead) * spacing;
-            system.bead_positions.push_back({center_x + offset * direction_x,
-                                             center_y + offset * direction_y,
-                                             0.5 * params.box_thickness});
+            const Vec3 p = {center_x + offset * direction_x,
+                            center_y + offset * direction_y,
+                            0.5 * params.box_thickness};
+            system.bead_positions.push_back(p);
             system.fiber_of_bead.push_back(f + 1);
+            system.bead_type.push_back(bead_is_in_edge_ring(p, params) ? 2 : 1);
         }
     }
 
@@ -82,7 +94,7 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
     out << system.bead_positions.size() << " atoms\n";
     out << system.bonds.size() << " bonds\n";
     out << system.angles.size() << " angles\n\n";
-    out << "1 atom types\n";
+    out << "2 atom types\n";
     out << "1 bond types\n";
     out << "1 angle types\n\n";
     out << "0.0 " << system.box.x << " xlo xhi\n";
@@ -90,13 +102,14 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
     out << "0.0 " << system.box.z << " zlo zhi\n\n";
 
     out << "Masses\n\n";
-    out << "1 " << params.mass << "\n\n";
+    out << "1 " << params.mass << "\n";
+    out << "2 " << params.mass << "\n\n";
 
     out << "Atoms # molecular\n\n";
     for (std::size_t i = 0; i < system.bead_positions.size(); ++i) {
         const Vec3 &p = system.bead_positions[i];
-        out << (i + 1) << " " << system.fiber_of_bead[i] << " 1 "
-            << p.x << " " << p.y << " " << p.z << "\n";
+        out << (i + 1) << " " << system.fiber_of_bead[i] << " " << system.bead_type[i]
+            << " " << p.x << " " << p.y << " " << p.z << "\n";
     }
 
     out << "\nBonds\n\n";
@@ -122,6 +135,8 @@ bool create_initial_conditions(const FiberParameters &params)
         return false;
     }
 
+    const long frozen = std::count(system.bead_type.begin(), system.bead_type.end(), 2);
+
     void *lmp = lammps_open_no_mpi(0, nullptr, nullptr);
     if (!lmp) {
         std::fprintf(stderr, "error: cannot initialize LAMMPS\n");
@@ -137,8 +152,8 @@ bool create_initial_conditions(const FiberParameters &params)
         std::fprintf(stderr, "LAMMPS error reading %s: %s\n", params.data_file.c_str(), buffer);
         ok = false;
     } else {
-        std::printf("initial conditions verified: %g beads in %s\n",
-                    lammps_get_natoms(lmp), params.data_file.c_str());
+        std::printf("initial conditions verified: %g beads in %s (%ld frozen boundary beads)\n",
+                    lammps_get_natoms(lmp), params.data_file.c_str(), frozen);
     }
 
     lammps_close(lmp);

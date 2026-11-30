@@ -7,15 +7,20 @@ Two separate programs, both using the LAMMPS C library interface:
   bead spacing r0 = 50/8 = 6.25). The middle bead of each fiber is placed at a
   random spot in the middle 200x200 of the box, the other 8 beads are added in
   a straight line along a random in-plane direction with rest length r0, no
-  jitter, no overlap checks. Writes `fibers.data` and loads it into a LAMMPS
+  jitter, no overlap checks. Beads landing in the outer 25-wide edge ring
+  (outside the main frame) get bead type 2 (frozen boundary beads), all others
+  type 1 (mobile). Writes `fibers.data` and loads it into a LAMMPS
   instance to verify it.
-- `run_simulation.cpp` — runs the 2d simulation: reads `fibers.data`
-  (`boundary p p f`, beads fixed in the z midplane via `fix enforce2d`), sets
-  up the hookean springs (`bond_style harmonic` with `K = k_spring/2`, since
-  LAMMPS' harmonic bond gives F = -2K(r - r0), so K = k_spring/2 yields
-  F = -k_spring(r - r0)), angular springs (`angle_style harmonic`,
-  `theta0 = 180` degrees), LJ excluded volume between beads, minimization,
-  then NVE + Langevin dynamics.
+- `run_simulation.cpp` — runs the simulation: reads `fibers.data` with
+  non-periodic fixed boundaries (`boundary f f f`). Beads of type 2 (those in
+  the outer 25-wide edge ring around the 200x200 main frame) are frozen
+  (`fix setforce 0`, zero velocities, not time-integrated) and form the
+  boundary condition. Beads of type 1 move under hookean springs
+  (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS' harmonic bond
+  gives F = -2K(r - r0), so K = k_spring/2 yields F = -k_spring(r - r0)),
+  angular springs (`angle_style harmonic`, `theta0 = 180` degrees), LJ
+  excluded volume, minimization, then NVE + Langevin dynamics, with the beads
+  kept in the z midplane via `fix enforce2d`.
 
 ## Parameters
 
