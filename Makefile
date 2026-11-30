@@ -3,7 +3,17 @@ CXXFLAGS ?= -O2 -std=c++17 -Wall -Wextra
 LAMMPS_DIR ?= /usr/local
 
 INCLUDES = -I$(LAMMPS_DIR)/include
-LIBS     = -L$(LAMMPS_DIR)/lib -llammps -Wl,-rpath,$(LAMMPS_DIR)/lib
+
+LAMMPS_LIB ?= $(firstword $(wildcard \
+    $(LAMMPS_DIR)/lib/liblammps.dylib \
+    $(LAMMPS_DIR)/lib/liblammps_serial.dylib \
+    $(LAMMPS_DIR)/lib/liblammps.so \
+    $(LAMMPS_DIR)/lib/liblammps.a))
+ifeq ($(LAMMPS_LIB),)
+  LAMMPS_LIB = -llammps
+endif
+
+LIBS = -L$(LAMMPS_DIR)/lib $(LAMMPS_LIB) -Wl,-rpath,$(LAMMPS_DIR)/lib
 
 all: create_fibers run_fibers
 

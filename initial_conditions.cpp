@@ -9,7 +9,7 @@
 #include <random>
 #include <vector>
 
-#include <lammps/lammps.h>
+#include <lammps/library.h>
 
 namespace {
 

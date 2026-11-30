@@ -41,8 +41,11 @@ with the MOLECULE package, which is in the default set).
 make LAMMPS_DIR=/path/to/lammps-install
 ```
 
-where `/path/to/lammps-install` contains `include/lammps/lammps.h` and
-`lib/liblammps.so` (or adjust `LAMMPS_DIR` in the `Makefile`).
+where `/path/to/lammps-install` contains `include/lammps/library.h` and a
+LAMMPS library such as `lib/liblammps.dylib` / `liblammps_serial.dylib` (macOS,
+e.g. from `brew install lammps`, use `LAMMPS_DIR=$(brew --prefix)`) or
+`lib/liblammps.so` / `liblammps.a` (Linux). The Makefile auto-detects the
+library file name; override with `LAMMPS_LIB=...` if needed.
 
 ## Run
 

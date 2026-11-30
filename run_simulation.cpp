@@ -1,7 +1,7 @@
 #include <cstdio>
 #include <string>
 
-#include <lammps/lammps.h>
+#include <lammps/library.h>
 #include "initial_conditions.hpp"
 
 namespace {
