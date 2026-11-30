@@ -10,11 +10,10 @@ constexpr double kSpring = 10.0;
 constexpr double kAngleSpring = 10.0;
 constexpr double kTheta0Deg = 180.0;
 
-constexpr double kTemperature = 1.0;
-constexpr double kDamping = 1.0;
-constexpr double kTimestep = 0.005;
-constexpr int kRunSteps = 10000;
-constexpr int kDumpEvery = 1000;
+constexpr double kMinForceTol = 1.0e-4;
+constexpr double kMinEnergyTol = 1.0e-6;
+constexpr int kMinIterations = 10000;
+constexpr int kMinEvaluations = 100000;
 constexpr int kThermoEvery = 100;
 
 bool run_command(void *lmp, const std::string &cmd)
@@ -63,20 +62,17 @@ int main(int argc, char **argv)
                                  std::to_string(kTheta0Deg));
 
     ok = ok && run_command(lmp, "fix freeze boundary_beads setforce 0.0 0.0 0.0");
-    ok = ok && run_command(lmp, "velocity boundary_beads set 0.0 0.0 0.0");
-    ok = ok && run_command(lmp, "fix integrator mobile nve");
-    ok = ok && run_command(lmp, "fix thermostat mobile langevin " +
-                                    std::to_string(kTemperature) + " " +
-                                    std::to_string(kTemperature) + " " +
-                                    std::to_string(kDamping) + " 48279");
     ok = ok && run_command(lmp, "fix 2d mobile enforce2d");
-    ok = ok && run_command(lmp, "velocity mobile create " + std::to_string(kTemperature) +
-                                    " 12345 mom yes rot no dist gaussian");
-    ok = ok && run_command(lmp, "timestep " + std::to_string(kTimestep));
+
     ok = ok && run_command(lmp, "thermo " + std::to_string(kThermoEvery));
-    ok = ok && run_command(lmp, "dump trajectory all custom " + std::to_string(kDumpEvery) +
-                                    " fibers.lammpstrj id mol type x y z");
-    ok = ok && run_command(lmp, "run " + std::to_string(kRunSteps));
+    ok = ok && run_command(lmp, "min_style cg");
+    ok = ok && run_command(lmp, "minimize " + std::to_string(kMinForceTol) + " " +
+                                 std::to_string(kMinEnergyTol) + " " +
+                                 std::to_string(kMinIterations) + " " +
+                                 std::to_string(kMinEvaluations));
+
+    ok = ok && run_command(lmp, "dump relaxed all custom 1 relaxed_fibers.lammpstrj id mol type x y z");
+    ok = ok && run_command(lmp, "run 0");
 
     if (ok)
         std::printf("done: %g beads\n", lammps_get_natoms(lmp));

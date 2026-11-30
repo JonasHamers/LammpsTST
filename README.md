@@ -21,7 +21,9 @@ Two separate programs, both using the LAMMPS C library interface:
   (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS' harmonic bond
   gives F = -2K(r - r0), so K = k_spring/2 yields F = -k_spring(r - r0)),
   angular springs (`angle_style harmonic`, `theta0 = 180` degrees), then
-  NVE + Langevin dynamics, with the beads kept in the z midplane via
+  relaxes the network by energy minimization. No initial velocities and no
+  thermostat are used; `run 0` writes the relaxed configuration to
+  `relaxed_fibers.lammpstrj`. The beads are kept in the z midplane via
   `fix enforce2d`. There are no pair interactions between beads for now,
   so initial overlaps are harmless (add e.g. `pair_style lj/cut` and
   `special_bonds lj 0.0 1.0 1.0` later if excluded volume is wanted).
@@ -33,8 +35,8 @@ Two separate programs, both using the LAMMPS C library interface:
   (25, giving a 250x250x1 box), mass, seed, data file name. The bead spacing
   r0 follows as `fiber_length / (beads_per_fiber - 1)` via `bead_spacing()`.
 - Simulation (constants at the top of `run_simulation.cpp`): spring constants
-  `kSpring` / `kAngleSpring`, angle equilibrium `kTheta0Deg`, temperature,
-  damping, timestep, run length.
+  `kSpring` / `kAngleSpring`, angle equilibrium `kTheta0Deg`, minimization
+  tolerances.
 
 ## Build
 
