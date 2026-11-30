@@ -3,21 +3,26 @@
 Two separate programs, both using the LAMMPS C library interface:
 
 - `initial_conditions.hpp` / `initial_conditions.cpp` — creates the initial
-  conditions: 1000 fibers x 9 beads (9000 beads), 8 hookean springs per fiber
-  between subsequent beads, 7 angular springs per fiber over every triplet of
-  subsequent beads with equilibrium angle pi (180 degrees). Writes
-  `fibers.data` and loads it into a LAMMPS instance to verify it.
-- `run_simulation.cpp` — runs the simulation: reads `fibers.data`, sets up the
-  hookean springs (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS'
-  harmonic bond gives F = -2K(r - r0), so K = k_spring/2 yields
+  conditions: 1000 fibers of 9 beads each (9000 beads, total fiber length 50,
+  bead spacing r0 = 50/8 = 6.25). The middle bead of each fiber is placed at a
+  random spot in the middle 200x200 of the box, the other 8 beads are added in
+  a straight line along a random in-plane direction with rest length r0, no
+  jitter, no overlap checks. Writes `fibers.data` and loads it into a LAMMPS
+  instance to verify it.
+- `run_simulation.cpp` — runs the 2d simulation: reads `fibers.data`
+  (`boundary p p f`, beads fixed in the z midplane via `fix enforce2d`), sets
+  up the hookean springs (`bond_style harmonic` with `K = k_spring/2`, since
+  LAMMPS' harmonic bond gives F = -2K(r - r0), so K = k_spring/2 yields
   F = -k_spring(r - r0)), angular springs (`angle_style harmonic`,
-  `theta0 = 180` degrees), LJ excluded volume, minimization, then
-  NVE + Langevin dynamics.
+  `theta0 = 180` degrees), LJ excluded volume between beads, minimization,
+  then NVE + Langevin dynamics.
 
 ## Parameters
 
 - Initial conditions (`FiberParameters` in `initial_conditions.hpp`): fiber
-  count, beads per fiber, bond length, jitter, mass, seed, data file name.
+  count, beads per fiber, fiber length, placement region (200), box extension
+  (25, giving a 250x250x1 box), mass, seed, data file name. The bead spacing
+  r0 follows as `fiber_length / (beads_per_fiber - 1)` via `bead_spacing()`.
 - Simulation (constants at the top of `run_simulation.cpp`): spring constants
   `kSpring` / `kAngleSpring`, angle equilibrium `kTheta0Deg`, temperature,
   damping, timestep, run length.

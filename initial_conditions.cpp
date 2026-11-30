@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <iomanip>
 #include <random>
 #include <vector>
 
@@ -16,44 +17,44 @@ struct Vec3 {
 };
 
 struct FiberSystem {
-    std::vector<Vec3> positions;
-    std::vector<int> molecule;
+    std::vector<Vec3> bead_positions;
+    std::vector<int> fiber_of_bead;
     std::vector<std::array<int, 2>> bonds;
     std::vector<std::array<int, 3>> angles;
     Vec3 box = {0.0, 0.0, 0.0};
 };
 
-int fibers_per_dimension(int fibers)
-{
-    return static_cast<int>(std::ceil(std::cbrt(static_cast<double>(fibers))));
-}
-
 FiberSystem build_fiber_system(const FiberParameters &params)
 {
     FiberSystem system;
-    const int per_dim = fibers_per_dimension(params.fibers);
-    const double fiber_length = (params.beads_per_fiber - 1) * params.bond_length;
-    const double cell = fiber_length + 3.0;
-    system.box = {per_dim * cell, per_dim * cell, per_dim * cell};
+    const double spacing = bead_spacing(params);
+    const double box = params.placement_region + 2.0 * params.box_extension;
+    system.box = {box, box, params.box_thickness};
 
     std::mt19937 rng(params.seed);
-    std::uniform_real_distribution<double> jitter_dist(-params.jitter, params.jitter);
+    std::uniform_real_distribution<double> center_dist(params.box_extension,
+                                                       params.box_extension +
+                                                           params.placement_region);
+    std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
 
-    system.positions.reserve(params.fibers * params.beads_per_fiber);
-    system.molecule.reserve(params.fibers * params.beads_per_fiber);
+    const int middle_bead = params.beads_per_fiber / 2;
+
+    system.bead_positions.reserve(params.fibers * params.beads_per_fiber);
+    system.fiber_of_bead.reserve(params.fibers * params.beads_per_fiber);
 
     for (int f = 0; f < params.fibers; ++f) {
-        const int ix = f % per_dim;
-        const int iy = (f / per_dim) % per_dim;
-        const int iz = f / (per_dim * per_dim);
-        const double x0 = ix * cell + 0.5 * (cell - fiber_length);
-        const double y0 = (iy + 0.5) * cell;
-        const double z0 = (iz + 0.5) * cell;
+        const double center_x = center_dist(rng);
+        const double center_y = center_dist(rng);
+        const double angle = angle_dist(rng);
+        const double direction_x = std::cos(angle);
+        const double direction_y = std::sin(angle);
 
         for (int b = 0; b < params.beads_per_fiber; ++b) {
-            system.positions.push_back({x0 + b * params.bond_length + jitter_dist(rng),
-                                        y0 + jitter_dist(rng), z0 + jitter_dist(rng)});
-            system.molecule.push_back(f + 1);
+            const double offset = (b - middle_bead) * spacing;
+            system.bead_positions.push_back({center_x + offset * direction_x,
+                                             center_y + offset * direction_y,
+                                             0.5 * params.box_thickness});
+            system.fiber_of_bead.push_back(f + 1);
         }
     }
 
@@ -74,9 +75,11 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
     if (!out)
         return false;
 
+    out << std::setprecision(15);
+
     out << "LAMMPS data file: " << params.fibers << " fibers of "
         << params.beads_per_fiber << " beads\n\n";
-    out << system.positions.size() << " atoms\n";
+    out << system.bead_positions.size() << " atoms\n";
     out << system.bonds.size() << " bonds\n";
     out << system.angles.size() << " angles\n\n";
     out << "1 atom types\n";
@@ -90,9 +93,9 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
     out << "1 " << params.mass << "\n\n";
 
     out << "Atoms # molecular\n\n";
-    for (std::size_t i = 0; i < system.positions.size(); ++i) {
-        const Vec3 &p = system.positions[i];
-        out << (i + 1) << " " << system.molecule[i] << " 1 "
+    for (std::size_t i = 0; i < system.bead_positions.size(); ++i) {
+        const Vec3 &p = system.bead_positions[i];
+        out << (i + 1) << " " << system.fiber_of_bead[i] << " 1 "
             << p.x << " " << p.y << " " << p.z << "\n";
     }
 
@@ -134,7 +137,7 @@ bool create_initial_conditions(const FiberParameters &params)
         std::fprintf(stderr, "LAMMPS error reading %s: %s\n", params.data_file.c_str(), buffer);
         ok = false;
     } else {
-        std::printf("initial conditions verified: %g atoms in %s\n",
+        std::printf("initial conditions verified: %g beads in %s\n",
                     lammps_get_natoms(lmp), params.data_file.c_str());
     }
 

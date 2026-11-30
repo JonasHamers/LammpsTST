@@ -39,6 +39,7 @@ int main(int argc, char **argv)
 {
     const FiberParameters fiber_params;
     const std::string data_file = fiber_params.data_file;
+    const double spacing = bead_spacing(fiber_params);
 
     void *lmp = lammps_open_no_mpi(argc, argv, nullptr);
     if (!lmp) {
@@ -50,7 +51,7 @@ int main(int argc, char **argv)
     ok = ok && run_command(lmp, "units lj");
     ok = ok && run_command(lmp, "atom_style molecular");
     ok = ok && run_command(lmp, "atom_modify map yes");
-    ok = ok && run_command(lmp, "boundary p p p");
+    ok = ok && run_command(lmp, "boundary p p f");
     ok = ok && run_command(lmp, "log fibers.log");
     ok = ok && run_command(lmp, "read_data " + data_file);
 
@@ -60,7 +61,7 @@ int main(int argc, char **argv)
                                  std::to_string(kSigma));
     ok = ok && run_command(lmp, "bond_style harmonic");
     ok = ok && run_command(lmp, "bond_coeff 1 " + std::to_string(0.5 * kSpring) + " " +
-                                 std::to_string(fiber_params.bond_length));
+                                 std::to_string(spacing));
     ok = ok && run_command(lmp, "angle_style harmonic");
     ok = ok && run_command(lmp, "angle_coeff 1 " + std::to_string(kAngleSpring) + " " +
                                  std::to_string(kTheta0Deg));
@@ -70,13 +71,14 @@ int main(int argc, char **argv)
 
     ok = ok && run_command(lmp, "minimize 1.0e-4 1.0e-6 1000 10000");
 
-    ok = ok && run_command(lmp, "velocity all create " + std::to_string(kTemperature) +
-                                    " 12345 mom yes rot yes dist gaussian");
     ok = ok && run_command(lmp, "fix integrator all nve");
     ok = ok && run_command(lmp, "fix thermostat all langevin " +
                                     std::to_string(kTemperature) + " " +
                                     std::to_string(kTemperature) + " " +
                                     std::to_string(kDamping) + " 48279");
+    ok = ok && run_command(lmp, "fix 2d all enforce2d");
+    ok = ok && run_command(lmp, "velocity all create " + std::to_string(kTemperature) +
+                                    " 12345 mom yes rot no dist gaussian");
     ok = ok && run_command(lmp, "timestep " + std::to_string(kTimestep));
     ok = ok && run_command(lmp, "thermo " + std::to_string(kThermoEvery));
     ok = ok && run_command(lmp, "dump trajectory all custom " + std::to_string(kDumpEvery) +
@@ -84,7 +86,7 @@ int main(int argc, char **argv)
     ok = ok && run_command(lmp, "run " + std::to_string(kRunSteps));
 
     if (ok)
-        std::printf("done: %g atoms\n", lammps_get_natoms(lmp));
+        std::printf("done: %g beads\n", lammps_get_natoms(lmp));
 
     lammps_close(lmp);
     return ok ? 0 : 1;
