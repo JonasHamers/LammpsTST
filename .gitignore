@@ -1,1 +1,7 @@
 build/
+create_fibers
+run_fibers
+fibers.data
+fibers.log
+relaxed_fibers.lammpstrj
+fibers.lammpstrj

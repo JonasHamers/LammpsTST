@@ -40,8 +40,10 @@ Two separate programs, both using the LAMMPS C library interface:
 
 ## Build
 
-Requires a LAMMPS library build (`make mode=shared` in the LAMMPS source tree,
-with the MOLECULE package, which is in the default set).
+Requires a LAMMPS library install with headers and a shared/static library
+(macOS: `brew install lammps`; the MOLECULE package is included).
+
+### From the terminal
 
 ```sh
 make lammpsecm
@@ -56,12 +58,32 @@ install, override the paths:
 make lammpsecm LAMMPS_DIR=/path/to/lammps-install LAMMPS_LIB=/path/to/liblammps.dylib
 ```
 
+### From Xcode
+
+The single `CMakeLists.txt` in the repo root generates a native Xcode project
+once; all generated files stay inside the disposable, git-ignored `build/`
+folder:
+
+```sh
+cmake -B build -G Xcode
+open build/lammpsecm.xcodeproj
+```
+
+Both executables appear as schemes (create_fibers, run_fibers); Cmd+B builds,
+Cmd+R runs, and the working directory is the source folder. Never run cmake
+without `-B build` (an in-source build scatters generated files into the repo;
+delete `CMakeCache.txt`, `CMakeFiles/`, and `lammpsecm.xcodeproj` if that
+happened).
+
 ## Run
 
 ```sh
 ./create_fibers      # writes and verifies fibers.data
 ./run_fibers         # reads fibers.data, relaxes the network by minimization
 ```
+
+When building with CMake/Xcode, the binaries are in `build/create_fibers` and
+`build/run_fibers`.
 
 Outputs: `fibers.data`, `fibers.log`, `relaxed_fibers.lammpstrj` (relaxed
 configuration).
