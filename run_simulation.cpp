@@ -48,10 +48,11 @@ int main(int argc, char **argv)
     }
 
     bool ok = true;
+    ok = ok && run_command(lmp, "dimension 2");
     ok = ok && run_command(lmp, "units lj");
     ok = ok && run_command(lmp, "atom_style molecular");
     ok = ok && run_command(lmp, "atom_modify map yes");
-    ok = ok && run_command(lmp, "boundary f f f");
+    ok = ok && run_command(lmp, "boundary f f p");
     ok = ok && run_command(lmp, "log fibers.log");
     ok = ok && run_command(lmp, "read_data " + data_file);
 

@@ -11,8 +11,10 @@ Two separate programs, both using the LAMMPS C library interface:
   (outside the main frame) get bead type 2 (frozen boundary beads), all others
   type 1 (mobile). Writes `fibers.data` and loads it into a LAMMPS
   instance to verify it.
-- `run_simulation.cpp` — runs the simulation: reads `fibers.data` with
-  non-periodic fixed boundaries (`boundary f f f`). Beads of type 2 (those in
+- `run_simulation.cpp` — runs the simulation: declares `dimension 2`, reads
+  `fibers.data` with non-periodic fixed boundaries in x and y
+  (`boundary f f p`; a 2d box must be periodic in z, with z-bounds straddling
+  zero and beads at z = 0). Beads of type 2 (those in
   the outer 25-wide edge ring around the 200x200 main frame) are frozen
   (`fix setforce 0`, zero velocities, not time-integrated) and form the
   boundary condition. Beads of type 1 move under hookean springs

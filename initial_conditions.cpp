@@ -63,7 +63,7 @@ FiberSystem build_fiber_system(const FiberParameters &params)
             const double offset = (b - middle_bead) * spacing;
             const Vec3 p = {center_x + offset * direction_x,
                             center_y + offset * direction_y,
-                            0.5 * params.box_thickness};
+                            0.0};
             system.bead_positions.push_back(p);
             system.fiber_of_bead.push_back(f + 1);
             system.bead_type.push_back(bead_is_in_edge_ring(p, params) ? 2 : 1);
@@ -99,7 +99,7 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
     out << "1 angle types\n\n";
     out << "0.0 " << system.box.x << " xlo xhi\n";
     out << "0.0 " << system.box.y << " ylo yhi\n";
-    out << "0.0 " << system.box.z << " zlo zhi\n\n";
+    out << -0.5 * system.box.z << " " << 0.5 * system.box.z << " zlo zhi\n\n";
 
     out << "Masses\n\n";
     out << "1 " << params.mass << "\n";
@@ -163,7 +163,7 @@ bool create_initial_conditions(const FiberParameters &params)
     ok = ok && run_lammps_command(lmp, "units lj");
     ok = ok && run_lammps_command(lmp, "atom_style molecular");
     ok = ok && run_lammps_command(lmp, "atom_modify map yes");
-    ok = ok && run_lammps_command(lmp, "boundary f f f");
+    ok = ok && run_lammps_command(lmp, "boundary f f p");
     ok = ok && run_lammps_command(lmp, "read_data " + params.data_file);
 
     if (ok) {
