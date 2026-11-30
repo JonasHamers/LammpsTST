@@ -17,8 +17,8 @@ endif()
 message(STATUS "LAMMPS headers: ${LAMMPS_INCLUDE_DIR}")
 message(STATUS "LAMMPS library: ${LAMMPS_LIBRARY}")
 
-add_executable(create_fibers initial_conditions.cpp)
-add_executable(run_fibers run_simulation.cpp)
+add_executable(create_fibers initial_conditions.cpp initial_conditions.hpp)
+add_executable(run_fibers run_simulation.cpp initial_conditions.hpp)
 
 foreach(target create_fibers run_fibers)
   target_include_directories(${target} PRIVATE ${LAMMPS_INCLUDE_DIR})
