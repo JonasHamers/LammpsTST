@@ -126,6 +126,22 @@ bool write_data_file(const FiberParameters &params, const FiberSystem &system)
 
 }  // namespace
 
+namespace {
+
+bool run_lammps_command(void *lmp, const std::string &cmd)
+{
+    lammps_command(lmp, cmd.c_str());
+    if (!lammps_has_error(lmp))
+        return true;
+
+    char buffer[512];
+    lammps_get_last_error_message(lmp, buffer, sizeof(buffer));
+    std::fprintf(stderr, "LAMMPS error after '%s': %s\n", cmd.c_str(), buffer);
+    return false;
+}
+
+}  // namespace
+
 bool create_initial_conditions(const FiberParameters &params)
 {
     const FiberSystem system = build_fiber_system(params);
@@ -143,15 +159,14 @@ bool create_initial_conditions(const FiberParameters &params)
         return false;
     }
 
-    lammps_command(lmp, ("read_data " + params.data_file).c_str());
-
     bool ok = true;
-    if (lammps_has_error(lmp)) {
-        char buffer[512];
-        lammps_get_last_error_message(lmp, buffer, sizeof(buffer));
-        std::fprintf(stderr, "LAMMPS error reading %s: %s\n", params.data_file.c_str(), buffer);
-        ok = false;
-    } else {
+    ok = ok && run_lammps_command(lmp, "units lj");
+    ok = ok && run_lammps_command(lmp, "atom_style molecular");
+    ok = ok && run_lammps_command(lmp, "atom_modify map yes");
+    ok = ok && run_lammps_command(lmp, "boundary f f f");
+    ok = ok && run_lammps_command(lmp, "read_data " + params.data_file);
+
+    if (ok) {
         std::printf("initial conditions verified: %g beads in %s (%ld frozen boundary beads)\n",
                     lammps_get_natoms(lmp), params.data_file.c_str(), frozen);
     }
