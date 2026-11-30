@@ -44,21 +44,24 @@ Requires a LAMMPS library build (`make mode=shared` in the LAMMPS source tree,
 with the MOLECULE package, which is in the default set).
 
 ```sh
-make LAMMPS_DIR=/path/to/lammps-install
+make lammpsecm
 ```
 
-where `/path/to/lammps-install` contains `include/lammps/library.h` and a
-LAMMPS library such as `lib/liblammps.dylib` / `liblammps_serial.dylib` (macOS,
-e.g. from `brew install lammps`, use `LAMMPS_DIR=$(brew --prefix)`) or
-`lib/liblammps.so` / `liblammps.a` (Linux). The Makefile auto-detects the
-library file name; override with `LAMMPS_LIB=...` if needed.
+The Makefile looks for LAMMPS in `/opt/homebrew` (Apple Silicon Homebrew) and
+`/usr/local` by default, and auto-detects the library file name
+(`liblammps.dylib` / `liblammps_serial.dylib` / `.so` / `.a`). For a custom
+install, override the paths:
+
+```sh
+make lammpsecm LAMMPS_DIR=/path/to/lammps-install LAMMPS_LIB=/path/to/liblammps.dylib
+```
 
 ## Run
 
 ```sh
 ./create_fibers      # writes and verifies fibers.data
-./run_fibers         # reads fibers.data, runs minimization + dynamics
+./run_fibers         # reads fibers.data, relaxes the network by minimization
 ```
 
-Outputs: `fibers.data`, `fibers.log`, `fibers.lammpstrj` (trajectory every
-1000 steps).
+Outputs: `fibers.data`, `fibers.log`, `relaxed_fibers.lammpstrj` (relaxed
+configuration).

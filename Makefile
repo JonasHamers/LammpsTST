@@ -1,6 +1,6 @@
 CXX      ?= g++
 CXXFLAGS ?= -O2 -std=c++17 -Wall -Wextra
-LAMMPS_DIR ?= /usr/local
+LAMMPS_DIR ?= $(firstword $(wildcard /opt/homebrew /usr/local))
 
 INCLUDES = -I$(LAMMPS_DIR)/include
 
@@ -15,7 +15,7 @@ endif
 
 LIBS = -L$(LAMMPS_DIR)/lib $(LAMMPS_LIB) -Wl,-rpath,$(LAMMPS_DIR)/lib
 
-all: create_fibers run_fibers
+lammpsecm: create_fibers run_fibers
 
 create_fibers: initial_conditions.cpp initial_conditions.hpp
 	$(CXX) $(CXXFLAGS) $(INCLUDES) initial_conditions.cpp $(LIBS) -o $@
@@ -26,4 +26,4 @@ run_fibers: run_simulation.cpp initial_conditions.hpp
 clean:
 	rm -f create_fibers run_fibers
 
-.PHONY: all clean
+.PHONY: lammpsecm clean
