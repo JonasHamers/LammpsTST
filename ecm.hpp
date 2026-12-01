@@ -38,7 +38,7 @@ public:
     {
         load_ecm_parameters(params_file);
         build_ecm();
-        if (!setup_lammps_with_initial_state())
+        if (!setup_lammps_from_data_file())
             throw std::runtime_error("LAMMPS setup failed");
     }
     ~ECM();
@@ -62,7 +62,7 @@ private:
     bool bead_is_in_edge(const Vec3 &pos);
     void build_ecm();
     bool write_initial_data_file();
-    bool setup_lammps_with_initial_state();
+    bool setup_lammps_from_data_file();
     bool run_lammps_command(const std::string &cmd);
 
     void *lmp = nullptr;

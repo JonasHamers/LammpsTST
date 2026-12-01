@@ -237,7 +237,7 @@ bool ECM::run_lammps_command(const std::string &cmd)
     return false;
 }
 
-bool ECM::setup_lammps_with_initial_state()
+bool ECM::setup_lammps_from_data_file()
 {
     if (!write_initial_data_file()) {
         std::fprintf(stderr, "error: cannot write %s\n", params.data_file.c_str());
