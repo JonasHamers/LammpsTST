@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "Vec3.hpp"
+#include "crosslink.hpp"
 
 struct ECMParameters {
     int n_fibers;
@@ -43,6 +44,7 @@ public:
     {
         load_ecm_parameters(params_file);
         build_ecm();
+        create_initial_crosslinks();
         if (!setup_lammps_from_data_file())
             throw std::runtime_error("LAMMPS setup failed");
     }
@@ -58,6 +60,7 @@ public:
     std::vector<int> fiber_of_bead;
     std::vector<int> bead_type;
     std::vector<std::array<int, 2>> straight_bonds;
+    std::vector<Crosslink> crosslinks;
     std::vector<std::array<int, 3>> angular_bonds;
     std::vector<BondType> bond_types;
     Vec3 box;

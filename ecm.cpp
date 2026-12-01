@@ -184,7 +184,11 @@ void ECM::build_ecm() {
 }
 
 void ECM::create_initial_crosslinks() {
-    
+    CrosslinkDensityDistributor distributor(params.crosslink_density, params.max_crosslinks_bead, params.max_crosslink_r, params.crosslink_quant_step, params.seed);
+    crosslinks = distributor.select_bonds(bead_positions);
+
+    for (std::size_t i = 0; i < distributor.possible_r0().size(); ++i)
+        bond_types.push_back({"cross_" + std::to_string(i), 1.0, distributor.possible_r0()[i]});
 }
 
 bool ECM::write_initial_data_file() {
@@ -198,6 +202,7 @@ bool ECM::write_initial_data_file() {
         << params.n_beads_per_fiber << " beads\n\n";
     out << bead_positions.size() << " atoms\n";
     out << straight_bonds.size() << " bonds\n";
+    out << crosslinks.size() << " crosslinks\n";
     out << angular_bonds.size() << " angles\n\n";
     out << "2 atom types\n";
     out << bond_types.size() << " bond types\n";
@@ -218,8 +223,11 @@ bool ECM::write_initial_data_file() {
     }
 
     out << "\nBonds\n\n";
-    for (std::size_t i = 0; i < straight_bonds.size(); ++i)
-        out << (i + 1) << " 1 " << straight_bonds[i][0] << " " << straight_bonds[i][1] << "\n";
+    int bond_id = 1;
+    for (const auto &b : straight_bonds)
+        out << bond_id++ << " 1 " << b[0] << " " << b[1] << "\n";
+    for (const auto &x : crosslinks)
+        out << bond_id++ << " " << (2 + x.type_index) << " " << x.bead_a << " " << x.bead_b << "\n";
 
     out << "\nAngles\n\n";
     for (std::size_t i = 0; i < angular_bonds.size(); ++i)
