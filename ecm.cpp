@@ -8,17 +8,30 @@
 #include <fstream>
 #include <iomanip>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 #include <lammps/library.h>
 
-ECMParameters ECM::load_ecm_parameters(const std::string &path) {
+namespace {
+
+std::string trim(const std::string &s)
+{
+    const auto first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return "";
+    const auto last = s.find_last_not_of(" \t\r\n");
+    return s.substr(first, last - first + 1);
+}
+
+}
+
+void ECM::load_ecm_parameters(const std::string &path) {
     std::ifstream in(path);
     if (!in) {
         throw std::runtime_error("Cannot open " + path);
     }
     
-    ECMParameters params;
     std::string line;
     while (std::getline(in, line)) {
         const auto hash = line.find('#');
@@ -47,6 +60,10 @@ ECMParameters ECM::load_ecm_parameters(const std::string &path) {
     
     params.bead_spacing = params.fiber_length / (params.n_beads_per_fiber - 1);
     params.mass = 1.0;
+    
+    box = {static_cast<double>(params.sizex_extended),
+           static_cast<double>(params.sizey_extended),
+           static_cast<double>(params.sizez_extended)};
 }
 
 bool ECM::bead_is_in_edge(const Vec3 &pos) {
@@ -69,11 +86,11 @@ void ECM::build_ecm() {
     std::mt19937 rng(params.seed);
     std::uniform_real_distribution<double> x_dist(extension, params.sizex_extended - extension);
     std::uniform_real_distribution<double> y_dist(extension, params.sizey_extended - extension);
-    std::uniform_real_distribution<double> z_dist(extension, params.sizez_extended - extension);
+    std::uniform_real_distribution<double> z_dist(0.0, 1.0);
+    if (params.sizez != 1.0)
+        z_dist = std::uniform_real_distribution<double>(extension, params.sizez_extended - extension);
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
     std::uniform_real_distribution<double> cos_theta_dist(-1.0, 1.0);
-    
-    const int middle_bead = params.n_beads_per_fiber / 2;
     
     bead_positions.reserve(params.n_fibers * params.n_beads_per_fiber);
     fiber_of_bead.reserve(params.n_fibers * params.n_beads_per_fiber);
@@ -82,7 +99,7 @@ void ECM::build_ecm() {
     for (int f = 0; f < params.n_fibers; f++) {
         const double center_x = x_dist(rng);
         const double center_y = y_dist(rng);
-        const double center_z = z_dist(rng);
+        const double center_z = params.sizez == 1.0 ? 0.5 : z_dist(rng);
         const double phi = angle_dist(rng);
 
         
@@ -102,14 +119,14 @@ void ECM::build_ecm() {
         }
         
         for (int b = 0; b < params.n_beads_per_fiber; b++) {
-            const double offset = (b - middle_bead) * spacing;
+            const double offset = b * spacing;
             const Vec3 pos = {center_x + offset * direction_x,
                               center_y + offset * direction_y,
                               center_z + offset * direction_z};
             
             bead_positions.push_back(pos);
             fiber_of_bead.push_back(f);
-            bead_type.push_back(bead_is_in_edge(pos) ? -1 : 1);
+            bead_type.push_back(bead_is_in_edge(pos) ? 1 : 2);
         }
     }
     

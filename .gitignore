@@ -3,5 +3,6 @@ create_fibers
 run_fibers
 fibers.data
 fibers.log
+log.lammps
 relaxed_fibers.lammpstrj
 fibers.lammpstrj
