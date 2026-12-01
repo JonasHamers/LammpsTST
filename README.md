@@ -42,8 +42,16 @@ A single program built on the LAMMPS C library interface:
   extended box sizes, mass) are computed by the `ECM` class itself.
 - Bond types are `BondType` members of the `ECM` class, loaded from
   `bond1_name` / `bond1_k_spring` / `bond1_rest_length` (optional, defaults to
-  the bead spacing r0). Future crosslinks are added the same way as
-  `bond2_*`, `bond3_*`, ...; the LAMMPS bond type number follows the index.
+  the bead spacing r0).
+- Crosslinks are created by `create_initial_crosslinks()` using the
+  `CrosslinkDensityDistributor` (`crosslink.hpp`/`crosslink.cpp`): it gathers
+  all bead pairs within `max_crosslink_r`, weights them by the linearly
+  distance-decaying probability `p(r) = -(2/max_r^2) r + 2/max_r`, samples
+  `round(crosslink_density * n_beads)` pairs (weighted random, Algorithm
+  A-Res), and enforces at most `max_crosslinks_bead` crosslinks per bead.
+  Each quantized rest length (`crosslink_quant_step` steps up to
+  `max_crosslink_r`) becomes its own LAMMPS bond type `cross_0`, `cross_1`,
+  ... (types 2, 3, ...) appended to `bond_types` with k = 1.
 - Simulation (constants at the top of `run_simulation.cpp`): angle spring
   constant `kAngleSpring`, angle equilibrium `kTheta0Deg`, minimization
   tolerances.

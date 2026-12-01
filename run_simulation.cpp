@@ -37,7 +37,6 @@ int main(int argc, char **argv)
     try {
         ECM ecm(params_path);
         void *lmp = ecm.lammps();
-        const BondType &fiber_bond = ecm.bond_types.at(0);
         const bool is_2d = ecm.params.sizez == 1.0;
 
         bool ok = true;
@@ -46,8 +45,12 @@ int main(int argc, char **argv)
         ok = ok && run_command(lmp, "group boundary_beads type 1");
 
         ok = ok && run_command(lmp, "bond_style harmonic");
-        ok = ok && run_command(lmp, "bond_coeff 1 " + std::to_string(0.5 * fiber_bond.k_spring) + " " +
-                                     std::to_string(fiber_bond.rest_length));
+        for (std::size_t i = 0; i < ecm.bond_types.size(); ++i) {
+            const BondType &bt = ecm.bond_types[i];
+            ok = ok && run_command(lmp, "bond_coeff " + std::to_string(i + 1) + " " +
+                                         std::to_string(0.5 * bt.k_spring) + " " +
+                                         std::to_string(bt.rest_length));
+        }
         ok = ok && run_command(lmp, "angle_style harmonic");
         ok = ok && run_command(lmp, "angle_coeff 1 " + std::to_string(kAngleSpring) + " " +
                                      std::to_string(kTheta0Deg));

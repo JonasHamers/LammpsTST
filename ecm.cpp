@@ -201,8 +201,7 @@ bool ECM::write_initial_data_file() {
     out << "LAMMPS data file: " << params.n_fibers << " fibers of "
         << params.n_beads_per_fiber << " beads\n\n";
     out << bead_positions.size() << " atoms\n";
-    out << straight_bonds.size() << " bonds\n";
-    out << crosslinks.size() << " crosslinks\n";
+    out << (straight_bonds.size() + crosslinks.size()) << " bonds\n";
     out << angular_bonds.size() << " angles\n\n";
     out << "2 atom types\n";
     out << bond_types.size() << " bond types\n";

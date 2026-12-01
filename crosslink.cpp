@@ -1,6 +1,12 @@
 //  crosslink.cpp
 #include "crosslink.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <random>
+#include <stdexcept>
+
 // Constructor
 CrosslinkDensityDistributor::CrosslinkDensityDistributor(double density, int max_crosslinks_bead, double max_r, double quant_step, unsigned seed) : density_(density), max_crosslinks_bead_(max_crosslinks_bead), max_r_(max_r), quant_step_(quant_step), seed_(seed) {
     

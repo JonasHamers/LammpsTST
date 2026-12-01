@@ -1,4 +1,10 @@
 //  crosslink.hpp
+#ifndef CROSSLINK_HPP
+#define CROSSLINK_HPP
+
+#include <vector>
+
+#include "Vec3.hpp"
 
 struct Crosslink {
     int bead_a;
@@ -26,3 +32,5 @@ private:
     unsigned seed_;
     std::vector<double> possible_r0_;
 };
+
+#endif

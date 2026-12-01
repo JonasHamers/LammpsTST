@@ -18,8 +18,8 @@ message(STATUS "LAMMPS headers: ${LAMMPS_INCLUDE_DIR}")
 message(STATUS "LAMMPS library: ${LAMMPS_LIBRARY}")
 
 add_executable(run_fibers
-    run_simulation.cpp ecm.cpp
-    ecm.hpp Vec3.hpp)
+    run_simulation.cpp ecm.cpp crosslink.cpp
+    ecm.hpp crosslink.hpp Vec3.hpp)
 
 foreach(target run_fibers)
   target_include_directories(${target} PRIVATE ${LAMMPS_INCLUDE_DIR})
