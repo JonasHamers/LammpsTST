@@ -20,6 +20,11 @@ struct ECMParameters {
     int sizex_extended;
     int sizey_extended;
     int sizez_extended;
+    double crosslink_density;
+    int max_crosslinks_bead;
+    double max_crosslink_r;
+    double crosslink_quant_step;
+    double crosslink_bin_size;
     double mass;
     unsigned seed;
     std::string data_file;
@@ -61,6 +66,7 @@ private:
     void load_ecm_parameters(const std::string &path);
     bool bead_is_in_edge(const Vec3 &pos);
     void build_ecm();
+    void create_initial_crosslinks();
     bool write_initial_data_file();
     bool setup_lammps_from_data_file();
     bool run_lammps_command(const std::string &cmd);

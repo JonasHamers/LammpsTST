@@ -17,8 +17,7 @@
 
 namespace {
 
-std::string trim(const std::string &s)
-{
+std::string trim(const std::string &s) {
     const auto first = s.find_first_not_of(" \t\r\n");
     if (first == std::string::npos)
         return "";
@@ -44,15 +43,12 @@ void ECM::load_ecm_parameters(const std::string &path) {
         const std::string key   = trim(line.substr(0, eq));
         const std::string value = trim(line.substr(eq + 1));
 
-        const bool is_bond_key = key.rfind("bond", 0) == 0 && key.size() > 4 &&
-                                 std::isdigit(static_cast<unsigned char>(key[4]));
+        const bool is_bond_key = key.rfind("bond", 0) == 0 && key.size() > 4 && std::isdigit(static_cast<unsigned char>(key[4]));
         if (is_bond_key) {
             const auto underscore = key.find('_', 4);
-            if (underscore == std::string::npos)
-                throw std::runtime_error("unknown parameter: " + key);
+            if (underscore == std::string::npos) throw std::runtime_error("unknown parameter: " + key);
             const int idx = std::stoi(key.substr(4, underscore - 4));
-            if (idx < 1)
-                throw std::runtime_error("unknown parameter: " + key);
+            if (idx < 1) throw std::runtime_error("unknown parameter: " + key);
             const std::string field = key.substr(underscore + 1);
             auto &raw = bond_raw[idx];
             if      (field == "name")        raw[0] = value;
@@ -60,14 +56,19 @@ void ECM::load_ecm_parameters(const std::string &path) {
             else if (field == "rest_length") raw[2] = value;
             else throw std::runtime_error("unknown parameter: " + key);
         }
-        else if (key == "n_fibers")             params.n_fibers = std::stoi(value);
-        else if (key == "n_beads_per_fiber")    params.n_beads_per_fiber = std::stoi(value);
-        else if (key == "fiber_length")         params.fiber_length = std::stod(value);
-        else if (key == "sizex")                params.sizex = std::stoi(value);
-        else if (key == "sizey")                params.sizey = std::stoi(value);
-        else if (key == "sizez")                params.sizez = std::stoi(value);
-        else if (key == "seed")                 params.seed = std::stoul(value);
-        else if (key == "data_file")            params.data_file = value;
+        else if (key == "n_fibers") params.n_fibers = std::stoi(value);
+        else if (key == "n_beads_per_fiber") params.n_beads_per_fiber = std::stoi(value);
+        else if (key == "fiber_length") params.fiber_length = std::stod(value);
+        else if (key == "sizex") params.sizex = std::stoi(value);
+        else if (key == "sizey") params.sizey = std::stoi(value);
+        else if (key == "sizez") params.sizez = std::stoi(value);
+        else if (key == "seed") params.seed = std::stoul(value);
+        else if (key == "data_file") params.data_file = value;
+        else if (key == "crosslink_density") params.crosslink_density = std::stod(value);
+        else if (key == "max_crosslinks_bead") params.max_crosslinks_bead = std::stoi(value);
+        else if (key == "max_crosslink_r") params.max_crosslnk_r = std::stod(value);
+        else if (key == "crosslink_quant_step") params.crosslink_quant_step = std::stod(value);
+        else if (key == "crosslink_bin_size") params.crosslink_bin_size = std::stod(value);
         else throw std::runtime_error("unknown parameter: " + key);
     }
     
@@ -182,8 +183,11 @@ void ECM::build_ecm() {
     }
 }
 
-bool ECM::write_initial_data_file()
-{
+void ECM::create_initial_crosslinks() {
+    
+}
+
+bool ECM::write_initial_data_file() {
     std::ofstream out(params.data_file);
     if (!out)
         return false;
