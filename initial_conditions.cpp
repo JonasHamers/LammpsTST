@@ -39,7 +39,7 @@ bool write_data_file(const ECM &ecm)
     out << "Atoms # molecular\n\n";
     for (std::size_t i = 0; i < ecm.bead_positions.size(); ++i) {
         const Vec3 &p = ecm.bead_positions[i];
-        out << (i + 1) << " " << (ecm.fiber_of_bead[i] + 1) << " " << ecm.bead_type[i]
+        out << ecm.bead_ids[i] << " " << (ecm.fiber_of_bead[i] + 1) << " " << ecm.bead_type[i]
             << " " << p.x << " " << p.y << " " << p.z << "\n";
     }
 

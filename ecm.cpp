@@ -92,6 +92,7 @@ void ECM::build_ecm() {
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
     std::uniform_real_distribution<double> cos_theta_dist(-1.0, 1.0);
     
+    bead_ids.reserve(params.n_fibers * params.n_beads_per_fiber);
     bead_positions.reserve(params.n_fibers * params.n_beads_per_fiber);
     fiber_of_bead.reserve(params.n_fibers * params.n_beads_per_fiber);
     bead_type.reserve(params.n_fibers * params.n_beads_per_fiber);
@@ -124,6 +125,7 @@ void ECM::build_ecm() {
                               center_y + offset * direction_y,
                               center_z + offset * direction_z};
             
+            bead_ids.push_back(f * params.n_beads_per_fiber + b + 1);
             bead_positions.push_back(pos);
             fiber_of_bead.push_back(f);
             bead_type.push_back(bead_is_in_edge(pos) ? 1 : 2);

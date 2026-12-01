@@ -33,6 +33,7 @@ public:
         build_ecm();
     }
     
+    std::vector<int> bead_ids;
     std::vector<Vec3> bead_positions;
     std::vector<int> fiber_of_bead;
     std::vector<int> bead_type;
