@@ -34,7 +34,7 @@ int main(int argc, char **argv)
 {
     const FiberParameters fiber_params;
     const std::string data_file = fiber_params.data_file;
-    const double spacing = bead_spacing(fiber_params);
+    const double spacing = fiber_params.bead_spacing();
 
     void *lmp = lammps_open_no_mpi(argc, argv, nullptr);
     if (!lmp) {

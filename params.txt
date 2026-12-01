@@ -1,0 +1,9 @@
+# ecm.params
+n_fibers            = 1000
+n_beads_per_fiber   = 9
+fiber_length        = 50.0
+sizex               = 200
+sizey               = 200
+sizez               = 200
+seed                = 20240501
+data_file           = fibers.data

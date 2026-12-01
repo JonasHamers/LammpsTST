@@ -36,14 +36,12 @@ bool bead_is_in_edge_ring(const Vec3 &p, const FiberParameters &params)
 FiberSystem build_fiber_system(const FiberParameters &params)
 {
     FiberSystem system;
-    const double spacing = bead_spacing(params);
+    const double spacing = params.bead_spacing();
     const double box = params.placement_region + 2.0 * params.box_extension;
     system.box = {box, box, params.box_thickness};
 
     std::mt19937 rng(params.seed);
-    std::uniform_real_distribution<double> center_dist(params.box_extension,
-                                                       params.box_extension +
-                                                           params.placement_region);
+    std::uniform_real_distribution<double> center_dist(params.box_extension, params.box_extension + params.placement_region);
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
 
     const int middle_bead = params.beads_per_fiber / 2;

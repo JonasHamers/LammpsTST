@@ -33,7 +33,8 @@ Two separate programs, both using the LAMMPS C library interface:
 - Initial conditions (`FiberParameters` in `initial_conditions.hpp`): fiber
   count, beads per fiber, fiber length, placement region (200), box extension
   (25, giving a 250x250x1 box), mass, seed, data file name. The bead spacing
-  r0 follows as `fiber_length / (beads_per_fiber - 1)` via `bead_spacing()`.
+  r0 follows as `fiber_length / (beads_per_fiber - 1)` via the `bead_spacing()`
+  member function of `FiberParameters`.
 - Simulation (constants at the top of `run_simulation.cpp`): spring constants
   `kSpring` / `kAngleSpring`, angle equilibrium `kTheta0Deg`, minimization
   tolerances.
