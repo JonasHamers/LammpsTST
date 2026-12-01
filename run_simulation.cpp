@@ -7,7 +7,6 @@
 
 namespace {
 
-constexpr double kSpring = 10.0;
 constexpr double kAngleSpring = 10.0;
 constexpr double kTheta0Deg = 180.0;
 
@@ -38,7 +37,7 @@ int main(int argc, char **argv)
     try {
         ECM ecm(params_path);
         void *lmp = ecm.lammps();
-        const double spacing = ecm.params.bead_spacing;
+        const BondType &fiber_bond = ecm.bond_types.at(0);
         const bool is_2d = ecm.params.sizez == 1.0;
 
         bool ok = true;
@@ -47,8 +46,8 @@ int main(int argc, char **argv)
         ok = ok && run_command(lmp, "group boundary_beads type 1");
 
         ok = ok && run_command(lmp, "bond_style harmonic");
-        ok = ok && run_command(lmp, "bond_coeff 1 " + std::to_string(0.5 * kSpring) + " " +
-                                     std::to_string(spacing));
+        ok = ok && run_command(lmp, "bond_coeff 1 " + std::to_string(0.5 * fiber_bond.k_spring) + " " +
+                                     std::to_string(fiber_bond.rest_length));
         ok = ok && run_command(lmp, "angle_style harmonic");
         ok = ok && run_command(lmp, "angle_coeff 1 " + std::to_string(kAngleSpring) + " " +
                                      std::to_string(kTheta0Deg));

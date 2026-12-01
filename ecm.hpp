@@ -25,6 +25,12 @@ struct ECMParameters {
     std::string data_file;
 };
 
+struct BondType {
+    std::string name;
+    double k_spring;
+    double rest_length;
+};
+
 class ECM {
 public:
     ECMParameters params;
@@ -48,6 +54,7 @@ public:
     std::vector<int> bead_type;
     std::vector<std::array<int, 2>> straight_bonds;
     std::vector<std::array<int, 3>> angular_bonds;
+    std::vector<BondType> bond_types;
     Vec3 box;
 
 private:

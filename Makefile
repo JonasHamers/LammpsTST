@@ -15,10 +15,7 @@ endif
 
 LIBS = -L$(LAMMPS_DIR)/lib $(LAMMPS_LIB) -Wl,-rpath,$(LAMMPS_DIR)/lib
 
-lammpsecm: create_fibers run_fibers
-
-create_fibers: create_fibers.cpp ecm.cpp ecm.hpp Vec3.hpp
-	$(CXX) $(CXXFLAGS) $(INCLUDES) create_fibers.cpp ecm.cpp $(LIBS) -o $@
+lammpsecm: run_fibers
 
 run_fibers: run_simulation.cpp ecm.cpp ecm.hpp Vec3.hpp
 	$(CXX) $(CXXFLAGS) $(INCLUDES) run_simulation.cpp ecm.cpp $(LIBS) -o $@

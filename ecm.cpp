@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <fstream>
 #include <iomanip>
 #include <random>
@@ -32,6 +34,7 @@ void ECM::load_ecm_parameters(const std::string &path) {
         throw std::runtime_error("Cannot open " + path);
     }
     
+    std::map<int, std::array<std::string, 3>> bond_raw;
     std::string line;
     while (std::getline(in, line)) {
         const auto hash = line.find('#');
@@ -41,7 +44,23 @@ void ECM::load_ecm_parameters(const std::string &path) {
         const std::string key   = trim(line.substr(0, eq));
         const std::string value = trim(line.substr(eq + 1));
 
-        if      (key == "n_fibers")             params.n_fibers = std::stoi(value);
+        const bool is_bond_key = key.rfind("bond", 0) == 0 && key.size() > 4 &&
+                                 std::isdigit(static_cast<unsigned char>(key[4]));
+        if (is_bond_key) {
+            const auto underscore = key.find('_', 4);
+            if (underscore == std::string::npos)
+                throw std::runtime_error("unknown parameter: " + key);
+            const int idx = std::stoi(key.substr(4, underscore - 4));
+            if (idx < 1)
+                throw std::runtime_error("unknown parameter: " + key);
+            const std::string field = key.substr(underscore + 1);
+            auto &raw = bond_raw[idx];
+            if      (field == "name")        raw[0] = value;
+            else if (field == "k_spring")    raw[1] = value;
+            else if (field == "rest_length") raw[2] = value;
+            else throw std::runtime_error("unknown parameter: " + key);
+        }
+        else if (key == "n_fibers")             params.n_fibers = std::stoi(value);
         else if (key == "n_beads_per_fiber")    params.n_beads_per_fiber = std::stoi(value);
         else if (key == "fiber_length")         params.fiber_length = std::stod(value);
         else if (key == "sizex")                params.sizex = std::stoi(value);
@@ -60,6 +79,26 @@ void ECM::load_ecm_parameters(const std::string &path) {
     
     params.bead_spacing = params.fiber_length / (params.n_beads_per_fiber - 1);
     params.mass = 1.0;
+    
+    if (bond_raw.empty())
+        throw std::runtime_error("params file must define at least bond1_name and bond1_k_spring");
+    int expected = 1;
+    for (const auto &entry : bond_raw) {
+        const int idx = entry.first;
+        const std::array<std::string, 3> &raw = entry.second;
+        if (idx != expected)
+            throw std::runtime_error("bond type indices must be 1,2,3,...: missing bond" +
+                                     std::to_string(expected));
+        if (raw[0].empty() || raw[1].empty())
+            throw std::runtime_error("bond" + std::to_string(idx) +
+                                     " needs a name and a k_spring");
+        BondType bt;
+        bt.name = raw[0];
+        bt.k_spring = std::stod(raw[1]);
+        bt.rest_length = raw[2].empty() ? params.bead_spacing : std::stod(raw[2]);
+        bond_types.push_back(bt);
+        ++expected;
+    }
     
     box = {static_cast<double>(params.sizex_extended),
            static_cast<double>(params.sizey_extended),
@@ -157,7 +196,7 @@ bool ECM::write_initial_data_file()
     out << straight_bonds.size() << " bonds\n";
     out << angular_bonds.size() << " angles\n\n";
     out << "2 atom types\n";
-    out << "1 bond types\n";
+    out << bond_types.size() << " bond types\n";
     out << "1 angle types\n\n";
     out << "0.0 " << box.x << " xlo xhi\n";
     out << "0.0 " << box.y << " ylo yhi\n";

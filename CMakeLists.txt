@@ -17,14 +17,11 @@ endif()
 message(STATUS "LAMMPS headers: ${LAMMPS_INCLUDE_DIR}")
 message(STATUS "LAMMPS library: ${LAMMPS_LIBRARY}")
 
-add_executable(create_fibers
-    create_fibers.cpp ecm.cpp
-    ecm.hpp Vec3.hpp)
 add_executable(run_fibers
     run_simulation.cpp ecm.cpp
     ecm.hpp Vec3.hpp)
 
-foreach(target create_fibers run_fibers)
+foreach(target run_fibers)
   target_include_directories(${target} PRIVATE ${LAMMPS_INCLUDE_DIR})
   target_link_libraries(${target} PRIVATE ${LAMMPS_LIBRARY})
   set_target_properties(${target} PROPERTIES

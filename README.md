@@ -1,6 +1,6 @@
-# Bead-spring fibers — LAMMPS library programs
+# Bead-spring fibers — LAMMPS library program
 
-Two separate programs, both using the LAMMPS C library interface:
+A single program built on the LAMMPS C library interface:
 
 - `ecm.hpp` / `ecm.cpp` — the `ECM` class: loads all system parameters from a
   `key = value` text file (`params.txt`, path given as the optional first
@@ -16,17 +16,14 @@ Two separate programs, both using the LAMMPS C library interface:
   molecule id = fiber), opens a LAMMPS instance, loads the data file, and
   verifies it (`setup_lammps_with_initial_state`). The ECM object owns the
   live LAMMPS instance for its whole lifetime.
-- `create_fibers.cpp` — tiny `main` that just constructs the `ECM` from the
-  parameter file: writes and verifies `fibers.data`.
 - `run_simulation.cpp` — runs the simulation on the LAMMPS instance the `ECM`
-  constructor already set up (units, boundaries, and `read_data` happen
-  there; in 2d, `sizez = 1` means `dimension 2`, `boundary f f p`, box
-  z-bounds 0 to 1, beads at z = 0.5; in 3d `boundary f f f`). Beads of type 1
+  constructor already set up. Beads of type 1
   (those in the outer edge ring) are
   frozen (`fix setforce 0`, not time-integrated) and form the boundary
   condition. Beads of type 2 move under hookean springs
   (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS' harmonic bond
-  gives F = -2K(r - r0), so K = k_spring/2 yields F = -k_spring(r - r0)),
+  gives F = -2K(r - r0), so K = k_spring/2 yields F = -k_spring(r - r0),
+  with the `bond1_*` values from `params.txt`),
   angular springs (`angle_style harmonic`, `theta0 = 180` degrees), then
   relaxes the network by energy minimization. No initial velocities and no
   thermostat are used; `run 0` writes the relaxed configuration to
@@ -43,8 +40,12 @@ Two separate programs, both using the LAMMPS C library interface:
   (`sizez = 1` means 2d), `seed`, `data_file`. Derived values (bead spacing r0
   = `fiber_length / (n_beads_per_fiber - 1)`, edge extension = `fiber_length`,
   extended box sizes, mass) are computed by the `ECM` class itself.
-- Simulation (constants at the top of `run_simulation.cpp`): spring constants
-  `kSpring` / `kAngleSpring`, angle equilibrium `kTheta0Deg`, minimization
+- Bond types are `BondType` members of the `ECM` class, loaded from
+  `bond1_name` / `bond1_k_spring` / `bond1_rest_length` (optional, defaults to
+  the bead spacing r0). Future crosslinks are added the same way as
+  `bond2_*`, `bond3_*`, ...; the LAMMPS bond type number follows the index.
+- Simulation (constants at the top of `run_simulation.cpp`): angle spring
+  constant `kAngleSpring`, angle equilibrium `kTheta0Deg`, minimization
   tolerances.
 
 ## Build
@@ -78,7 +79,7 @@ cmake -B build -G Xcode
 open build/lammpsecm.xcodeproj
 ```
 
-Both executables appear as schemes (create_fibers, run_fibers); Cmd+B builds,
+The `run_fibers` scheme appears; Cmd+B builds,
 Cmd+R runs, and the working directory is the source folder. Never run cmake
 without `-B build` (an in-source build scatters generated files into the repo;
 delete `CMakeCache.txt`, `CMakeFiles/`, and `lammpsecm.xcodeproj` if that
@@ -87,13 +88,11 @@ happened).
 ## Run
 
 ```sh
-./create_fibers            # writes and verifies fibers.data
-./run_fibers               # reads fibers.data, relaxes the network by minimization
+./run_fibers               # builds the ECM, relaxes the network by minimization
 ./run_fibers myparams.txt  # optional: alternative parameter file
 ```
 
-When building with CMake/Xcode, the binaries are in `build/create_fibers` and
-`build/run_fibers`.
+When building with CMake/Xcode, the binary is in `build/run_fibers`.
 
 Outputs: `fibers.data`, `fibers.log`, `relaxed_fibers.lammpstrj` (relaxed
 configuration).
