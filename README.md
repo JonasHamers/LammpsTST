@@ -11,14 +11,18 @@ Two separate programs, both using the LAMMPS C library interface:
   direction with rest length r0, no jitter, no overlap checks. Beads landing
   in the outer edge ring (a strip of width `fiber_length` around the box) get
   bead type 1 (frozen boundary beads), all others type 2 (mobile).
-- `initial_conditions.hpp` / `initial_conditions.cpp` — writes the ECM state
-  to a LAMMPS data file (every bead gets its own unique atom id, molecule id
-  = fiber) and loads it into a LAMMPS instance to verify it.
-- `run_simulation.cpp` — runs the simulation: reads `fibers.data` with
-  non-periodic fixed boundaries. In 2d (`sizez = 1` in `params.txt`) it
-  declares `dimension 2`, uses `boundary f f p` (a 2d box must be periodic in
-  z, with z-bounds 0 to 1 and beads at z = 0.5) and `fix enforce2d`; in 3d it
-  uses `boundary f f f`. Beads of type 1 (those in the outer edge ring) are
+- `ecm.cpp` (private part) — writes the ECM state to a LAMMPS data file
+  (`write_initial_data_file`, every bead gets its own unique atom id,
+  molecule id = fiber), opens a LAMMPS instance, loads the data file, and
+  verifies it (`setup_lammps_with_initial_state`). The ECM object owns the
+  live LAMMPS instance for its whole lifetime.
+- `create_fibers.cpp` — tiny `main` that just constructs the `ECM` from the
+  parameter file: writes and verifies `fibers.data`.
+- `run_simulation.cpp` — runs the simulation on the LAMMPS instance the `ECM`
+  constructor already set up (units, boundaries, and `read_data` happen
+  there; in 2d, `sizez = 1` means `dimension 2`, `boundary f f p`, box
+  z-bounds 0 to 1, beads at z = 0.5; in 3d `boundary f f f`). Beads of type 1
+  (those in the outer edge ring) are
   frozen (`fix setforce 0`, not time-integrated) and form the boundary
   condition. Beads of type 2 move under hookean springs
   (`bond_style harmonic` with `K = k_spring/2`, since LAMMPS' harmonic bond

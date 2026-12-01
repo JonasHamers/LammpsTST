@@ -142,3 +142,100 @@ void ECM::build_ecm() {
         }
     }
 }
+
+bool ECM::write_initial_data_file()
+{
+    std::ofstream out(params.data_file);
+    if (!out)
+        return false;
+
+    out << std::setprecision(15);
+
+    out << "LAMMPS data file: " << params.n_fibers << " fibers of "
+        << params.n_beads_per_fiber << " beads\n\n";
+    out << bead_positions.size() << " atoms\n";
+    out << straight_bonds.size() << " bonds\n";
+    out << angular_bonds.size() << " angles\n\n";
+    out << "2 atom types\n";
+    out << "1 bond types\n";
+    out << "1 angle types\n\n";
+    out << "0.0 " << box.x << " xlo xhi\n";
+    out << "0.0 " << box.y << " ylo yhi\n";
+    out << "0.0 " << box.z << " zlo zhi\n\n";
+
+    out << "Masses\n\n";
+    out << "1 " << params.mass << "\n";
+    out << "2 " << params.mass << "\n\n";
+
+    out << "Atoms # molecular\n\n";
+    for (std::size_t i = 0; i < bead_positions.size(); ++i) {
+        const Vec3 &p = bead_positions[i];
+        out << bead_ids[i] << " " << (fiber_of_bead[i] + 1) << " " << bead_type[i]
+            << " " << p.x << " " << p.y << " " << p.z << "\n";
+    }
+
+    out << "\nBonds\n\n";
+    for (std::size_t i = 0; i < straight_bonds.size(); ++i)
+        out << (i + 1) << " 1 " << straight_bonds[i][0] << " " << straight_bonds[i][1] << "\n";
+
+    out << "\nAngles\n\n";
+    for (std::size_t i = 0; i < angular_bonds.size(); ++i)
+        out << (i + 1) << " 1 " << angular_bonds[i][0] << " " << angular_bonds[i][1]
+            << " " << angular_bonds[i][2] << "\n";
+
+    return static_cast<bool>(out);
+}
+
+bool ECM::run_lammps_command(const std::string &cmd)
+{
+    lammps_command(lmp, cmd.c_str());
+    if (!lammps_has_error(lmp))
+        return true;
+
+    char buffer[512];
+    lammps_get_last_error_message(lmp, buffer, sizeof(buffer));
+    std::fprintf(stderr, "LAMMPS error after '%s': %s\n", cmd.c_str(), buffer);
+    return false;
+}
+
+bool ECM::setup_lammps_with_initial_state()
+{
+    if (!write_initial_data_file()) {
+        std::fprintf(stderr, "error: cannot write %s\n", params.data_file.c_str());
+        return false;
+    }
+
+    const long frozen = std::count(bead_type.begin(), bead_type.end(), 1);
+
+    lmp = lammps_open_no_mpi(0, nullptr, nullptr);
+    if (!lmp) {
+        std::fprintf(stderr, "error: cannot initialize LAMMPS\n");
+        return false;
+    }
+
+    const bool is_2d = params.sizez == 1.0;
+
+    bool ok = true;
+    ok = ok && run_lammps_command("units lj");
+    ok = ok && run_lammps_command("atom_style molecular");
+    ok = ok && run_lammps_command("atom_modify map yes");
+    if (is_2d)
+        ok = ok && run_lammps_command("dimension 2");
+    ok = ok && run_lammps_command(is_2d ? "boundary f f p" : "boundary f f f");
+    ok = ok && run_lammps_command("read_data " + params.data_file);
+
+    if (ok) {
+        std::printf("initial conditions verified: %g beads in %s (%ld frozen boundary beads)\n",
+                    lammps_get_natoms(lmp), params.data_file.c_str(), frozen);
+    } else {
+        lammps_close(lmp);
+        lmp = nullptr;
+    }
+    return ok;
+}
+
+ECM::~ECM()
+{
+    if (lmp)
+        lammps_close(lmp);
+}

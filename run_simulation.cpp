@@ -37,27 +37,12 @@ int main(int argc, char **argv)
 
     try {
         ECM ecm(params_path);
-
-        const std::string data_file = ecm.params.data_file;
+        void *lmp = ecm.lammps();
         const double spacing = ecm.params.bead_spacing;
         const bool is_2d = ecm.params.sizez == 1.0;
 
-        void *lmp = lammps_open_no_mpi(0, nullptr, nullptr);
-        if (!lmp) {
-            std::fprintf(stderr, "error: cannot initialize LAMMPS\n");
-            return 1;
-        }
-
         bool ok = true;
-        if (is_2d)
-            ok = ok && run_command(lmp, "dimension 2");
-        ok = ok && run_command(lmp, "units lj");
-        ok = ok && run_command(lmp, "atom_style molecular");
-        ok = ok && run_command(lmp, "atom_modify map yes");
-        ok = ok && run_command(lmp, is_2d ? "boundary f f p" : "boundary f f f");
         ok = ok && run_command(lmp, "log fibers.log");
-        ok = ok && run_command(lmp, "read_data " + data_file);
-
         ok = ok && run_command(lmp, "group mobile type 2");
         ok = ok && run_command(lmp, "group boundary_beads type 1");
 
@@ -85,7 +70,6 @@ int main(int argc, char **argv)
         if (ok)
             std::printf("done: %g beads\n", lammps_get_natoms(lmp));
 
-        lammps_close(lmp);
         return ok ? 0 : 1;
     } catch (const std::exception &e) {
         std::fprintf(stderr, "error: %s\n", e.what());

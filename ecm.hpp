@@ -3,6 +3,7 @@
 #define ECM_HPP
 
 #include <array>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "Vec3.hpp"
@@ -31,8 +32,16 @@ public:
     {
         load_ecm_parameters(params_file);
         build_ecm();
+        if (!setup_lammps_with_initial_state())
+            throw std::runtime_error("LAMMPS setup failed");
     }
-    
+    ~ECM();
+
+    ECM(const ECM &) = delete;
+    ECM &operator=(const ECM &) = delete;
+
+    void *lammps() { return lmp; }
+
     std::vector<int> bead_ids;
     std::vector<Vec3> bead_positions;
     std::vector<int> fiber_of_bead;
@@ -40,12 +49,16 @@ public:
     std::vector<std::array<int, 2>> straight_bonds;
     std::vector<std::array<int, 3>> angular_bonds;
     Vec3 box;
-    
+
 private:
     void load_ecm_parameters(const std::string &path);
-    
     bool bead_is_in_edge(const Vec3 &pos);
     void build_ecm();
+    bool write_initial_data_file();
+    bool setup_lammps_with_initial_state();
+    bool run_lammps_command(const std::string &cmd);
+
+    void *lmp = nullptr;
 };
 
 #endif
