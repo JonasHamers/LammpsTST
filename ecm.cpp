@@ -66,7 +66,7 @@ void ECM::load_ecm_parameters(const std::string &path) {
         else if (key == "data_file") params.data_file = value;
         else if (key == "crosslink_density") params.crosslink_density = std::stod(value);
         else if (key == "max_crosslinks_bead") params.max_crosslinks_bead = std::stoi(value);
-        else if (key == "max_crosslink_r") params.max_crosslnk_r = std::stod(value);
+        else if (key == "max_crosslink_r") params.max_crosslink_r = std::stod(value);
         else if (key == "crosslink_quant_step") params.crosslink_quant_step = std::stod(value);
         else if (key == "crosslink_bin_size") params.crosslink_bin_size = std::stod(value);
         else throw std::runtime_error("unknown parameter: " + key);
