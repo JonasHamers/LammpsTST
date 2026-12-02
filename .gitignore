@@ -6,3 +6,4 @@ fibers.log
 log.lammps
 relaxed_fibers.lammpstrj
 fibers.lammpstrj
+.venv/

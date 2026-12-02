@@ -1,3 +1,13 @@
+/// Build an ECM, minimize its elastic energy, and export the relaxed frame.
+///
+/// Usage:
+///     ./run_fibers
+///     ./run_fibers other_params.txt
+///
+/// Requires the LAMMPS library and a valid parameter file (params.txt by default).
+/// Write the initial state to the configured data_file, simulation output to
+/// fibers.log, and the relaxed frame to relaxed_fibers.lammpstrj in the working
+/// directory. These output files may be overwritten.
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -7,31 +17,26 @@
 
 namespace {
 
+// Harmonic bending coefficient and equilibrium angle in degrees.
 constexpr double kAngleSpring = 10.0;
 constexpr double kTheta0Deg = 180.0;
 
+// Values passed as the first and second LAMMPS minimize arguments, respectively.
 constexpr double kMinForceTol = 1.0e-4;
 constexpr double kMinEnergyTol = 1.0e-6;
+// Stop at the iteration/evaluation limits; report thermodynamics every 100 steps.
 constexpr int kMinIterations = 10000;
 constexpr int kMinEvaluations = 100000;
 constexpr int kThermoEvery = 100;
 
-bool run_command(void *lmp, const std::string &cmd)
-{
-    lammps_command(lmp, cmd.c_str());
-    if (!lammps_has_error(lmp))
-        return true;
-
-    char buffer[512];
-    lammps_get_last_error_message(lmp, buffer, sizeof(buffer));
-    std::fprintf(stderr, "LAMMPS error after '%s': %s\n", cmd.c_str(), buffer);
-    return false;
-}
-
 }  // namespace
 
-int main(int argc, char **argv)
-{
+/// Build the network from an optional parameter path, then minimize and export it.
+///
+/// Freeze boundary beads, configure harmonic bonds and angles, and relax using
+/// conjugate gradients. Return zero on completion, or print an exception message
+/// and return one on failure. Minimization may finish at its configured limits.
+int main(int argc, char **argv) {
     const char *params_path = argc > 1 ? argv[1] : "params.txt";
 
     try {
@@ -39,40 +44,46 @@ int main(int argc, char **argv)
         void *lmp = ecm.lammps();
         const bool is_2d = ecm.params.sizez == 1.0;
 
-        bool ok = true;
-        ok = ok && run_command(lmp, "log fibers.log");
-        ok = ok && run_command(lmp, "group mobile type 2");
-        ok = ok && run_command(lmp, "group boundary_beads type 1");
+        ecm.run_lammps_command("log fibers.log");
+        ecm.run_lammps_command("group mobile type 2");
+        ecm.run_lammps_command("group boundary_beads type 1");
 
-        ok = ok && run_command(lmp, "bond_style harmonic");
+        // LAMMPS includes the factor of two in harmonic bond forces, so K = k/2.
+        ecm.run_lammps_command("bond_style harmonic");
         for (std::size_t i = 0; i < ecm.bond_types.size(); ++i) {
             const BondType &bt = ecm.bond_types[i];
-            ok = ok && run_command(lmp, "bond_coeff " + std::to_string(i + 1) + " " +
-                                         std::to_string(0.5 * bt.k_spring) + " " +
-                                         std::to_string(bt.rest_length));
+            ecm.run_lammps_command(
+                "bond_coeff " + std::to_string(i + 1) + " " +
+                std::to_string(0.5 * bt.k_spring) + " " + std::to_string(bt.rest_length)
+            );
         }
-        ok = ok && run_command(lmp, "angle_style harmonic");
-        ok = ok && run_command(lmp, "angle_coeff 1 " + std::to_string(kAngleSpring) + " " +
-                                     std::to_string(kTheta0Deg));
 
-        ok = ok && run_command(lmp, "fix freeze boundary_beads setforce 0.0 0.0 0.0");
+        // A straight triplet has an equilibrium bending angle of 180 degrees.
+        ecm.run_lammps_command("angle_style harmonic");
+        ecm.run_lammps_command("angle_coeff 1 " + std::to_string(kAngleSpring) + " " + std::to_string(kTheta0Deg));
+
+        // Hold the surrounding beads fixed while allowing the interior to relax.
+        ecm.run_lammps_command("fix freeze boundary_beads setforce 0.0 0.0 0.0");
         if (is_2d)
-            ok = ok && run_command(lmp, "fix 2d mobile enforce2d");
+            ecm.run_lammps_command("fix 2d mobile enforce2d");
 
-        ok = ok && run_command(lmp, "thermo " + std::to_string(kThermoEvery));
-        ok = ok && run_command(lmp, "min_style cg");
-        ok = ok && run_command(lmp, "minimize " + std::to_string(kMinForceTol) + " " +
-                                     std::to_string(kMinEnergyTol) + " " +
-                                     std::to_string(kMinIterations) + " " +
-                                     std::to_string(kMinEvaluations));
+        // Minimize the initial elastic energy without introducing thermal motion.
+        ecm.run_lammps_command("thermo " + std::to_string(kThermoEvery));
+        ecm.run_lammps_command("min_style cg");
+        ecm.run_lammps_command(
+            "minimize " + std::to_string(kMinForceTol) + " " +
+            std::to_string(kMinEnergyTol) + " " + std::to_string(kMinIterations) + " " +
+            std::to_string(kMinEvaluations)
+        );
 
-        ok = ok && run_command(lmp, "dump relaxed all custom 1 relaxed_fibers.lammpstrj id mol type x y z");
-        ok = ok && run_command(lmp, "run 0");
+        // run 0 writes the relaxed frame without advancing the simulation.
+        ecm.run_lammps_command("dump relaxed all custom 1 relaxed_fibers.lammpstrj id mol type x y z");
+        ecm.run_lammps_command("run 0");
 
-        if (ok)
-            std::printf("done: %g beads\n", lammps_get_natoms(lmp));
+        std::printf("done: %g beads\n", lammps_get_natoms(lmp));
 
-        return ok ? 0 : 1;
+        return 0;
+
     } catch (const std::exception &e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;

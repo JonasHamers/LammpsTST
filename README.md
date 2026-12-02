@@ -104,3 +104,31 @@ When building with CMake/Xcode, the binary is in `build/run_fibers`.
 
 Outputs: `fibers.data`, `fibers.log`, `relaxed_fibers.lammpstrj` (relaxed
 configuration).
+
+## Plot the initial and relaxed ECM
+
+Install the plotting dependencies in a virtual environment:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install numpy matplotlib
+python plot_ecm.py
+```
+
+Run the plotter from the source directory after the simulation finishes. It reads
+`fibers.data` for the initial positions and bond topology, and the last frame of
+`relaxed_fibers.lammpstrj` for the relaxed positions. Keep both files from the
+same run; bond topology is assumed unchanged. The two panels share axis limits.
+Fiber bonds are indianred; crosslinks are cyan with small black-edged endpoint
+markers, matching the original ECM diagram. Duplicate bonds are removed before
+drawing. Ordinary beads have no separate markers. The current simulation has
+no adhesion particle type, so no fuchsia adhesion markers are drawn.
+Networks with varying z coordinates use a 3D view.
+
+To save without opening a window, or use different input files:
+
+```sh
+python plot_ecm.py --save ecm.png --no-show
+python plot_ecm.py --data other.data --trajectory other.lammpstrj
+```

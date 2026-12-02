@@ -1,5 +1,5 @@
 # ECM parameters
-n_fibers            = 1000
+n_fibers            = 14400
 n_beads_per_fiber   = 9
 fiber_length        = 50.0
 sizex               = 200
