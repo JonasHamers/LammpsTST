@@ -1,4 +1,4 @@
-build/
+/build/
 create_fibers
 run_fibers
 lammps_delete_tests/test_bond_deletion
