@@ -1,0 +1,42 @@
+# Geometry and mechanics for the 2D Brownian Gaussian-field test.
+# Optional explicit configuration; the runner now defaults to params.txt.
+# Values use LAMMPS LJ units.
+# Generate straight fibers; sizez = 1 selects a planar network.
+# Each fiberN block defines one material; indices start at 1 without gaps.
+# All seven settings are required. Add a complete fiber2_* block for another type.
+fiber1_count                       = 1000
+fiber1_length                      = 50.0
+fiber1_beads_per_fiber              = 9
+fiber1_stretching_stiffness         = 200.0
+fiber1_stretching_rest_length       = 6.25
+fiber1_bending_stiffness            = 200.0
+fiber1_bending_rest_angle           = 180.0
+
+sizex                              = 200
+sizey                              = 200
+sizez                              = 1
+# Seed geometry and stochastic processes; data_file is overwritten at construction.
+seed                               = 12345678
+data_file                          = fibers.data
+
+# Shared endpoint cap and PDE rate; all other crosslink settings belong to a pair row.
+crosslink_max_per_bead             = 1
+crosslink_formation_rate_constant  = 4.0
+# Legacy compatibility input; unused by both samplers.
+crosslink_bin_size                 = 0.333333333333333333
+
+# Unlisted material pairs cannot form crosslinks; each unordered pair appears once.
+# Density denominator: N_a for a=a, otherwise N_a+N_b.
+[crosslinks]
+# material_a  material_b  initial_density  stiffness  max_distance  rest_length_step
+1             1           0.0              200.0      3.0           0.3
+[/crosslinks]
+
+# Brownian motion settings.
+md_timestep                        = 0.01
+md_thermal_energy                  = 0.01
+md_drag_coefficient                = 10.0
+# Use 0/1 flags; full-boundary freezing overrides individual top/bottom flags.
+boundary_fix_all                   = 0
+boundary_fix_bottom                = 1
+boundary_fix_top                   = 0

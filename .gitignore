@@ -1,9 +1,31 @@
 build/
 create_fibers
 run_fibers
+lammps_delete_tests/test_bond_deletion
 fibers.data
 fibers.log
 log.lammps
 relaxed_fibers.lammpstrj
 fibers.lammpstrj
 .venv/
+pde_test_output/
+__pycache__/
+
+# Local metadata and generated build files
+.DS_Store
+*.o
+*.a
+/tst-cpm-pde/bin/
+/tst-cpm-pde/build_files/
+/tst-cpm-pde/baseline-dependencies/
+
+# Local simulation results
+/runs/
+/brownian_*/
+/combined_run_*/
+/combined_test_*/
+/delete_test_*/
+/gaussian_test/
+/material_pair_test*/
+/multitype_test/
+/timed_test/

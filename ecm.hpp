@@ -1,160 +1,248 @@
-/// Define the generated fiber network and its owned LAMMPS instance.
-///
-/// Construct ECM from a key/value parameter file to generate geometry and
-/// topology, write the initial data file, and load it into LAMMPS. Simulation
-/// force coefficients and relaxation are configured by run_simulation.cpp.
+/**
+ * @brief ECM network ownership and coordination of mechanics and crosslink formation.
+ * @file ecm.hpp
+ */
 #ifndef ECM_HPP
 #define ECM_HPP
 
 #include <array>
+#include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <unordered_map>
+#include <random>
 
 #include "Vec3.hpp"
-#include "crosslink.hpp"
+#include "crosslinks.hpp"
+#include "adhesions.hpp"
+#include "ecm_types.hpp"
+#include "lammps_engine.hpp"
 
-/// Input parameters and derived geometry used to construct the fiber network.
-struct ECMParameters {
-    // Fiber geometry; spacing and edge extension are derived from fiber_length.
-    int n_fibers;
-    int n_beads_per_fiber;
-    double bead_spacing;
-    double fiber_length;
-    double edge_extension;
-
-    // Interior dimensions and the surrounding region containing frozen beads.
-    // sizez == 1 selects a planar network.
-    int sizex;
-    int sizey;
-    int sizez;
-    int sizex_extended;
-    int sizey_extended;
-    int sizez_extended;
-
-    // Crosslink sampling density, per-bead limit, and rest-length quantization.
-    double crosslink_density;  ///< Requested crosslink count divided by bead count.
-    int max_crosslinks_bead;
-    double max_crosslink_r;
-    double crosslink_quant_step;
-    double crosslink_bin_size;  ///< Parsed for compatibility; sampling does not use bins.
-
-    // Particle mass, reproducible random seed, and initial LAMMPS output path.
-    double mass;
-    unsigned seed;
-    std::string data_file;
-};
-
-/// Harmonic bond parameters, with rest_length in simulation distance units.
-struct BondType {
-    std::string name;
-    double k_spring;  ///< Physical spring constant; LAMMPS harmonic K is half this value.
-    double rest_length;
-};
-
-/// Builds the initial network and owns the LAMMPS instance that loads it.
+/**
+ * @brief Own a fiber network and coordinate the LammpsEngine and CrosslinkModel.
+ * @note Owns a unique engine adapter and model; instances cannot be copied.
+ * @note Public initial_bead_positions stores reference geometry; the model reads paused live positions through the engine.
+ */
 class ECM {
 public:
-    ECMParameters params;  ///< Loaded settings and derived geometry for this network.
-    
-    /// Load parameters, generate topology, and initialize LAMMPS; throw on failure.
-    ///
-    /// params_file uses key = value entries with optional # comments. Construction
-    /// overwrites params.data_file. Supply valid geometry and sampling settings;
-    /// parameter loading does not check every required field or numeric range.
-    /// load_ecm_parameters should later be replaced by the TST parameters method
-    explicit ECM(const std::string &params_file) {
-        load_ecm_parameters(params_file);
-        build_ecm();
-        create_initial_crosslinks();
-        
-        if (!setup_lammps_from_data_file())
-            throw std::runtime_error("LAMMPS setup failed");
-    }
-    
-    /// Close the owned LAMMPS instance.
-    ~ECM();
-    
-    // The LAMMPS handle has a single owner and cannot be copied.
+    ECMParameters params;  ///< Loaded input and derived network parameters.
+
+    /**
+     * @brief Load parameters, build initial topology, and open the LAMMPS simulation.
+     * @param params_file Path to indexed fiber settings, shared settings, and a crosslink pair table.
+     * @note Overwrites params.data_file; construction throws on loading, sampling, or setup failure.
+     */
+    explicit ECM(const std::string &params_file);
+
+    /**
+     * @brief Release the owned LAMMPS instance.
+     * @note Takes no parameters; destruction returns no value.
+     */
+    ~ECM() = default;
+
+    /**
+     * @brief Disable copying of the owned simulation.
+     * @note The unnamed source argument cannot be copied.
+     */
     ECM(const ECM &) = delete;
+    /**
+     * @brief Disable copy assignment of the owned simulation.
+     * @note The unnamed source argument cannot be assigned; this operator is deleted.
+     */
     ECM &operator=(const ECM &) = delete;
+
+    /**
+     * @brief Configure mechanics, optionally settle with Brownian dynamics, then minimize.
+     * @param brownian Whether to enable Brownian integration before settling and for later MD.
+     * @param settling_steps Number of settling steps when Brownian dynamics is enabled.
+     * @return No value; writes the existing relaxed_fibers.lammpstrj reference.
+     * @note Call once after construction; false preserves the minimization-only workflow.
+     */
+    void prepare_simulation(bool brownian, int settling_steps = 1000);
+
+    /**
+     * @brief Advance the owned simulation while retaining its configured integrator and RNG state.
+     * @param steps Number of MD steps.
+     * @return No value; production scheduling remains the caller's responsibility.
+     */
+    void run_steps(int steps);
+
+    /**
+     * @brief Start production timestep numbering at zero.
+     * @return No value; takes no arguments and does not reseed either random stream.
+     */
+    void reset_timestep();
+
+    /**
+     * @brief Save current positions and topology through the engine adapter.
+     * @param path Output LAMMPS data-file path.
+     * @return No value; coefficients are omitted as before.
+     */
+    void write_snapshot(const std::string &path);
+
+    /**
+     * @brief Query the current live bead count.
+     * @return Atom count from the owned engine; takes no arguments.
+     */
+    double bead_count() const;
+
+    /**
+     * @brief Insert a prepared crosslink into LAMMPS and append its C++ record.
+     * @param crosslink Validated C++ bead indices and a registered material-pair/bin type.
+     * @return No value.
+     * @note Call between completed run/minimize commands; this primitive does not validate endpoints.
+     * @note Storage is reserved before insertion; LAMMPS failures propagate.
+     */
+    void create_crosslink(Crosslink crosslink);
     
-    /// Return the borrowed LAMMPS handle; its lifetime is tied to this ECM.
-    void *lammps() {
-        return lmp;
+    /**
+     * @brief Commit an accepted batch and append records after each successful engine insertion.
+     * @param accepted Crosslinks in selection order.
+     * @return No value; successful earlier insertions remain if a later command fails.
+     */
+    void create_crosslinks(const std::vector<Crosslink> &accepted);
+    
+    /**
+     * @brief Remove selected crosslinks from LAMMPS and the ECM records
+     * @param selected Crosslink records identifying the bonds to remove
+     * @return No value.
+     * @note Call only between completed simulation steps.
+     */
+    void delete_crosslinks(const std::vector<Crosslink> &selected);
+
+    /**
+     * @brief Attempt concentration-dependent crosslinks in a planar network.
+     * @param concentrations Finite nonnegative LOX values indexed [x][y] over the extended unit-cell grid.
+     * @param mdTimePerCycle Elapsed MD time, timestep multiplied by steps per cycle.
+     * @return No value.
+     * @note Uses params.crosslink_formation_rate_constant, supplied by the parameter file.
+     * @note Samples floor(in-domain beads / 2) trials using live positions, including frozen beads.
+     * @note Cell lookup uses floor(position); call between completed LAMMPS commands.
+     * @note Partial successful insertions remain if a later insertion fails.
+     */
+    void create_PDE_crosslinks(
+        const ConcentrationSampler2D &concentrations,
+        double mdTimePerCycle);
+
+    /**
+     * @brief Attempt concentration-dependent crosslinks in a volumetric network.
+     * @param concentrations Finite nonnegative LOX values indexed [x][y][z] over the extended unit-cell grid.
+     * @param mdTimePerCycle Elapsed MD time for one coupling cycle.
+     * @return No value.
+     * @note Uses params.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
+     */
+    void create_PDE_crosslinks(
+        const std::vector<std::vector<std::vector<double>>> &concentrations,
+        double mdTimePerCycle);
+
+    /**
+     * @brief Select updates without changing the network.
+     * @note Commit or discard the returned records before changing topology or advancing MD.
+     */
+    std::vector<Crosslink> select_PDE_crosslinks_to_create(
+        const ConcentrationSampler2D &concentrations,
+        double mdTimePerCycle);
+    std::vector<Crosslink> select_PDE_crosslinks_to_create(
+        const std::vector<std::vector<std::vector<double>>> &concentrations,
+        double mdTimePerCycle);
+    std::vector<Crosslink> select_PDE_crosslinks_to_delete(
+        const ConcentrationSampler2D &concentrations,
+        double mdTimePerCycle);
+    std::vector<Crosslink> select_PDE_crosslinks_to_delete(
+        const std::vector<std::vector<std::vector<double>>> &concentrations,
+        double mdTimePerCycle);
+
+    /** @brief Select and remove crosslinks using the planar MMP field. */
+    void delete_PDE_crosslinks(
+        const ConcentrationSampler2D &concentrations,
+        double mdTimePerCycle);
+
+    /** @brief Select and remove crosslinks using the volumetric MMP field. */
+    void delete_PDE_crosslinks(
+        const std::vector<std::vector<std::vector<double>>> &concentrations,
+        double mdTimePerCycle);
+    
+    std::vector<std::size_t> select_adhesion_candidates(const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested);
+    
+    void make_adhesions(const std::vector<std::size_t> &bead_indices);
+    std::size_t create_adhesions(const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested);
+    
+    void move_adhesions(const std::vector<std::size_t> &bead_indices, const std::vector<Vec3> &new_positions);
+    void release_adhesions(const std::vector<std::size_t> &bead_indices);
+    
+    void visit_selected_bead_positions(
+        const std::vector<std::size_t> &bead_indices,
+        const std::function<void(std::size_t, const double *)> &visit) const;
+
+    std::size_t bead_index_from_id(int atom_id) const;
+
+    std::vector<int> bead_lammps_ids;  ///< Stable one-based engine IDs indexed by C++ bead index.
+    std::vector<Vec3> initial_bead_positions;  ///< Initial coordinates; not synchronized after MD integration.
+    std::vector<int> bead_fiber_indices;  ///< Zero-based individual fiber index for each bead.
+    std::vector<int> fiber_type_indices;  ///< Zero-based material index for each individual fiber.
+    std::vector<unsigned char> bead_is_frozen;  ///< Whether each bead is frozen by boundary policy.
+    std::vector<unsigned char> bead_is_adhesion; ///< Whether each bead is an adhesion bead.
+
+    std::vector<std::array<int, 2>> fiber_stretching_pairs;  ///< Consecutive stretching pairs stored as zero-based C++ bead indices.
+    std::vector<Crosslink> crosslinks;  ///< Crosslink records synchronized after successful ECM-managed insertions/deletions.
+    std::vector<std::array<int, 3>> fiber_bending_triplets;  ///< Consecutive bending triplets stored as zero-based C++ bead indices.
+
+    std::vector<CrosslinkType> crosslink_types;  ///< Registry referencing pair settings and quantized bins.
+
+    /**
+     * @brief Resolve a bead's material through its individual fiber.
+     * @param bead_index Zero-based C++ bead index, independent of engine storage order.
+     * @return Zero-based material parameter index.
+     */
+    int bead_fiber_type(int bead_index) const {
+        return fiber_type_indices.at(bead_fiber_indices.at(bead_index));
     }
-    
-    /// Execute a LAMMPS command and translate reported errors into exceptions.
-    void run_lammps_command(const std::string &cmd);
-    
-    /// Create new crosslinks from a 2D concentration field indexed as [x][y].
-    void create_PDE_crosslinks(const std::vector<std::vector<double>> &concentrations);
-    
-    /// Create new crosslinks from a 3D concentration field indexed as [x][y][z].
-    void create_PDE_crosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations);
-    
-    /// Cut crosslinks from a 2D concentration field indexed as [x][y]
-    void delete_PDE_crosslinks(const std::vector<std::vector<double>> &concentrations);
-    
-    /// Cut crosslinks from a 2D concentration field indexed as [x][y]
-    void delete_PDE_crosslinks(const std::vector<std::vector<std::vector<double>>>);
-    
-    // Small functions to return ecm information from other classes.
-    // Should make members like bead_ids, positions, fibers and
-    // types private or protected
-    /// Get the position of a bead using bead_id
-    inline Vec3 get_pos(int &id) {return bead_positions[id];}
-    /// Get the type of a bead using bead_id
-    inline int get_type(int &id) {return bead_type[id];}
 
-    // Parallel arrays share bead indices. Bead IDs are zero-based;
-    // fiber indices are zero-based.
-    // Bead type 1 is frozen at the boundary; type 2 is mobile.
-    std::vector<int> bead_ids;
-    std::vector<Vec3> bead_positions;
-    std::vector<int> fiber_of_bead;
-    std::vector<int> bead_type;
+    Vec3 box;  ///< Extended lengths; planar data files instead use z bounds [-0.5, 0.5].
 
-    // Bond and angle endpoints store zero-based bead IDs, matching vector indices.
-    std::vector<std::array<int, 2>> straight_bonds;
-    std::vector<Crosslink> crosslinks;
-    std::vector<std::array<int, 3>> angular_bonds;
-    std::vector<BondType> bond_types;
-    
-    Vec3 box;  ///< Extended box lengths; planar output instead uses z bounds [-0.5, 0.5].
+private:    
+    /**
+     * @brief Borrow network arrays without copying or transferring ownership.
+     * @return Read-only references valid during a synchronous engine/model operation.
+     * @note Takes no arguments; the returned view must not outlive this ECM.
+     */
+    ECMNetworkView network_view() const;
 
-private:
-    /// Read key/value settings and derive box dimensions, spacing, and bond types.
+    std::unordered_map<int, std::size_t> bead_index_by_id;
+    LammpsEngine engine;  ///< Sole engine owner; its destructor closes the simulation.
+    std::unique_ptr<CrosslinkModel> crosslink_model;  ///< Owns the PDE RNG and scratch positions only.
+    std::unique_ptr<AdhesionModel> adhesion_model; ///< Owns the adhesions RNG. 
+
+    /**
+     * @brief Parse settings and derive extended geometry and bond parameters.
+     * @param path Readable key = value parameter-file path.
+     * @return No value.
+     * @note Throws on missing settings, noncontiguous fiber types, unknown keys, or invalid material properties.
+     */
     void load_ecm_parameters(const std::string &path);
 
-    /// Test whether a position lies outside the mobile interior of the box.
+    /**
+     * @brief Classify a generated bead using the configured boundary policy.
+     * @param pos Coordinate in the extended simulation box.
+     * @return True when the bead belongs to a frozen boundary strip.
+     */
     bool bead_is_in_edge(const Vec3 &pos);
 
-    /// Generate straight fibers and their consecutive bonds and bending angles.
+    /**
+     * @brief Generate straight fibers and consecutive stretching/bending topology.
+     * @return No value.
+     * @note Uses params; creates initial geometry without overlap rejection.
+     */
     void build_ecm();
 
-    /// Sample crosslinks and append their quantized rest-length bond types.
+    /**
+     * @brief Register material-pair bins and select each pair's initial density target.
+     * @return No value.
+     * @note Uses params and initial coordinates; types are needed even when initial density is zero.
+     */
     void create_initial_crosslinks();
-
-    /// Write molecular topology and box bounds; return false on output failure.
-    bool write_initial_data_file();
-
-    /// Write the initial state and load it into a newly owned LAMMPS instance.
-    bool setup_lammps_from_data_file();
-    
-    /// Create a single crosslink.
-    void create_crosslink(std::array<int, 2> &crosslink);
-
-    /// Create a list of crosslinks.
-    void create_crosslinks(std::vector<std::array<int, 2>> &crosslinks);
-    
-    /// Delete a single crosslink.
-    void delete_crosslink(std::array<int, 2> &crosslink);
-
-    /// Delete a list of crosslinks.
-    void delete_crosslinks(std::vector<std::array<int, 2>> &crosslinks);
-
-    void *lmp = nullptr;  ///< Owned LAMMPS handle, closed on destruction.
 };
 
 #endif
