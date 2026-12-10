@@ -2,7 +2,7 @@
 
 ## Combined simulation on another machine
 
-The combined CPM–PDE–ECM build uses the dependency sources in `tst-cpm-pde/vendor`; the original TST checkout is not required. Install a C++17 compiler, make, rsync, pkg-config, Qt development tools (including qmake), Python 3.9 or newer, and a compatible serial LAMMPS library with headers and pkg-config metadata. The bond-deletion implementation accesses LAMMPS internals and has been tested with LAMMPS 30 Sep 2026 Update 1; other versions need validation.
+The combined CPM–PDE–ECM build uses the dependency sources in `tst-cpm-pde/vendor`; the original TST checkout is not required. Install a C++17 compiler, make, rsync, pkg-config, Qt development tools (including qmake), Python 3.8 or newer, and a compatible serial LAMMPS library with headers and pkg-config metadata. The bond-deletion implementation accesses LAMMPS internals and has been tested with LAMMPS 30 Sep 2026 Update 1; other versions need validation.
 
 ```sh
 python3 -m venv .venv

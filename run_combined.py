@@ -122,7 +122,7 @@ def main():
                 except BrokenPipeError:
                     pass
         frames = sorted((output / "frames").glob("step_*.data"),
-                        key=lambda p: int(p.stem.removeprefix("step_")))
+                        key=lambda p: int(p.stem[len("step_"):]))
         if not frames:
             raise RuntimeError("The run produced no combined frames; check simulation.log and settings")
         images = output / "plots"

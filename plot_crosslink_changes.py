@@ -27,7 +27,7 @@ def main():
     args = parser.parse_args()
     run = args.run.resolve()
     frames = sorted((run / "frames").glob("step_*.data"),
-                    key=lambda path: int(path.stem.removeprefix("step_")))
+                    key=lambda path: int(path.stem[len("step_"):]))
     if not frames:
         parser.error(f"No ECM snapshots found in {run / 'frames'}")
     output = args.output_dir or run / "graphs"
@@ -39,7 +39,7 @@ def main():
     totals = [(0, sum(previous.values()))] if previous is not None else []
     changes = []
     for frame in frames:
-        step = int(frame.stem.removeprefix("step_"))
+        step = int(frame.stem[len("step_"):])
         current = crosslinks(frame)
         totals.append((step, sum(current.values())))
         if previous is not None:

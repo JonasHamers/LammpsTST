@@ -17,7 +17,7 @@ def main():
     args = parser.parse_args()
     run = args.run.resolve()
     frames = sorted((run / "frames").glob("step_*.cpm"),
-                    key=lambda path: int(path.stem.removeprefix("step_")))
+                    key=lambda path: int(path.stem[len("step_"):]))
     if not frames:
         parser.error(f"No CPM snapshots found in {run / 'frames'}")
 
@@ -28,7 +28,7 @@ def main():
         ids, counts = np.unique(grid[grid > 0], return_counts=True)
         areas = {int(cell_id): int(count) for cell_id, count in zip(ids, counts)}
         cell_ids.update(areas)
-        snapshots.append((int(frame.stem.removeprefix("step_")), areas))
+        snapshots.append((int(frame.stem[len("step_"):]), areas))
 
     output = args.output_dir or run / "graphs"
     output.mkdir(parents=True, exist_ok=True)
