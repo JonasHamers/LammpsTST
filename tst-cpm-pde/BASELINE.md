@@ -6,7 +6,7 @@ This standalone CPU baseline uses `src/models/adhesions_102026.cpp` and disables
 
 ## Dependencies and build
 
-Requires macOS developer tools, Qt with `qmake`, and `rsync`. TST's CPM code also requires CellShape, MultiCellDS, XSDE, and the bundled JSON header. The build script copies the first three dependency sources from `~/TST/lib` into `baseline-dependencies` and builds macOS libraries there; set `TST_ROOT` if TST is elsewhere. It does not modify TST. HOOMD-blue, Muscle3, and ymmsl are not used by this executable.
+Requires a C++ compiler, make, Qt with `qmake`, `pkg-config`, `rsync`, and a compatible serial LAMMPS installation. TST's CPM code also requires CellShape, MultiCellDS, XSDE, and the bundled JSON header. The build script copies the bundled dependency sources from `vendor` into `baseline-dependencies` and builds the libraries there. Set `LAMMPS_DIR`, `LAMMPS_LIBDIR`, and `LAMMPS_LIBRARY` for installations without a suitable pkg-config file. It does not modify TST. HOOMD-blue, Muscle3, and ymmsl are not used by this executable.
 
 ```sh
 ./build_baseline.sh

@@ -1,5 +1,20 @@
 # LAMMPS ECM fiber simulation
 
+## Combined simulation on another machine
+
+The combined CPM–PDE–ECM build uses the dependency sources in `tst-cpm-pde/vendor`; the original TST checkout is not required. Install a C++17 compiler, make, rsync, pkg-config, Qt development tools (including qmake), Python 3.9 or newer, and a compatible serial LAMMPS library with headers and pkg-config metadata. The bond-deletion implementation accesses LAMMPS internals and has been tested with LAMMPS 30 Sep 2026 Update 1; other versions need validation.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy matplotlib
+.venv/bin/python run_combined.py --mcs 100 --stride 10 linux_smoke
+```
+
+The first run builds the bundled dependencies and the simulation. Results and build logs are placed in `runs/linux_smoke/`. Omit `--live` on a headless server; plots are saved after the run. Use a new run name each time.
+
+The qmake build detects `liblammps_serial` or `liblammps` through pkg-config. Select a compatible **serial** LAMMPS installation. If it is outside the pkg-config search path, set `PKG_CONFIG_PATH` to the directory containing its `.pc` file. Alternatively, set `LAMMPS_DIR` to the installation prefix, `LAMMPS_LIBDIR` to its library directory if not `LAMMPS_DIR/lib`, and `LAMMPS_LIBRARY` to the library name without `lib` or its extension (defaults to `lammps_serial`). The variables must be present in the environment when running the build or `run_combined.py`; ensure the shared library is also discoverable at runtime.
+
+
 This project builds bead-spring fiber networks and owns a serial LAMMPS instance
 through the C library interface. It provides two workflows: minimization of an
 initial network, and a 2D or 3D Brownian test with a growing Gaussian LOX field that
