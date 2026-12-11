@@ -363,13 +363,13 @@ public:
         target_area = 0;
     }
     // used internally by class CellularPotts
-    inline double AddSiteToMoments(int x, int y)
+    inline void AddSiteToMoments(int x, int y)
     {
         fit_ellipse.add_site({x, y});
     }
 
     // used internally by class CellularPotts
-    inline double RemoveSiteFromMoments(int x, int y)
+    inline void RemoveSiteFromMoments(int x, int y)
     {
         fit_ellipse.remove_site({x, y});
     }
