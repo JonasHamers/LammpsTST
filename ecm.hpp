@@ -236,6 +236,25 @@ private:
      * @note Uses params; creates initial geometry without overlap rejection.
      */
     void build_ecm();
+    
+    /**
+     * @brief Generate fibers in a two-dimensional space.
+     * @param type gives the parameters of the requested fiber.
+     * @param rng forwards the random sampler.
+     * @return Bead positions of the fibers.
+     */
+    std::vector<Vec3> sample_fiber2D(const FiberTypeParameters &type, std::mt19937 &rng);
+    
+    /**
+     * @brief Generate fibers in a three-dimensional space with optional forbidden volume implementation.
+     * @param type gives the parameters of the requested fiber.
+     * @param rng forwards the random sampler.
+     * @param excluded_volume ensures that no bead can be placed in a spot that is home to a CPM cell.
+     * @return Bead positons of the fibers.
+     * @note Does not take into consideration that excluded volume means increased overall density of fibers.
+     */
+    using ExcludedVolume = std::vector<std::vector<std::vector<bool>>>;
+    std::vector<Vec3> sample_fiber3D(const FiberTypeParameters &type, std::mt19937 &rng, const ExcludedVolume *excluded_volume = nullptr);
 
     /**
      * @brief Register material-pair bins and select each pair's initial density target.

@@ -282,6 +282,129 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
 }
 
 /**
+ * @brief Sample fibers in a two-dimensional simulation space.
+ * @return Vector of bead positions of the fiber.
+ */
+std::vector<Vec3> ECM::sample_fiber2D(const FiberTypeParameters &type, std::mt19937 &rng) {
+    // Prepare the independent geometry distributions
+    std::uniform_real_distribution<double> x_dist(0.0, params.sizex);
+    std::uniform_real_distribution<double> y_dist(0.0, params.sizey);
+    std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
+    
+    // Bead spacing
+    const double spacing = type.length / (type.beads_per_fiber - 1);
+    
+    // Draw random starting point and direction
+    const double start_x = x_dist(rng);
+    const double start_y = y_dist(rng);
+    const double phi = angle_dist(rng);
+    
+    const double direction_x = std::cos(phi);
+    const double direction_y = std::sin(phi);
+    
+    std::vector<Vec3> fiber_bead_positions;
+    
+    // Find the bead positions for each bead in the fiber
+    for (int b = 0; b < type.beads_per_fiber; b++) {
+        const double offset = b * spacing;
+        const Vec3 bead_pos = {start_x + offset * direction_x,
+                               start_y + offset * direction_y,
+                               0.0};
+        fiber_bead_positions.push_back(bead_pos);
+    }
+    
+    return fiber_bead_positions;
+}
+
+/**
+ * @brief Generate fibers in a three-dimensional space with optional forbidden volume implementation.
+ * @param type gives the parameters of the requested fiber.
+ * @param rng forwards the random sampler.
+ * @return Bead positons of the fibers.
+ * @note Does not take into consideration that excluded volume means increased overall density of fibers.
+ */
+using ExcludedVolume = std::vector<std::vector<std::vector<bool>>>;
+std::vector<Vec3> ECM::sample_fiber3D(const FiberTypeParameters &type, std::mt19937 &rng, const ExcludedVolume *excluded_volume) {
+    const auto is_excluded = [excluded_volume](int x, int y, int z) {
+        return excluded_volume != nullptr && (*excluded_volume)[x][y][z];
+    };
+    
+    // Prepare the independent geometry distributions
+    std::uniform_real_distribution<double> x_dist(0.0, params.sizex);
+    std::uniform_real_distribution<double> y_dist(0.0, params.sizey);
+    std::uniform_real_distribution<double> z_dist(0.0, params.sizez);
+    std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
+    std::uniform_real_distribution<double> cos_theta_dist(-1.0, 1.0);
+    
+    // Return vector
+    std::vector<Vec3> fiber_bead_positions;
+    
+    // Bead spacing
+    const double spacing = type.length / (type.beads_per_fiber - 1);
+    
+    // Draw random starting point and direction
+    bool found_starting_pos = false;
+    bool found_direction = false;
+    
+    double start_x, start_y, start_z;
+    double phi, cos_theta;
+    double direction_x, direction_y, direction_z;
+    
+    // Find a correct starting point
+    while (!found_starting_pos) {
+        start_x = x_dist(rng);
+        start_y = y_dist(rng);
+        start_z = z_dist(rng);
+        
+        const int x_int = static_cast<int>(std::floor(start_x));
+        const int y_int = static_cast<int>(std::floor(start_y));
+        const int z_int = static_cast<int>(std::floor(start_z));
+        
+        if (!is_excluded(x_int, y_int, z_int)) {
+            found_starting_pos = true;
+        }
+    }
+    
+    // Find a correct direction and save the bead locations
+    while (!found_direction) {
+        fiber_bead_positions.clear();
+        
+        phi = angle_dist(rng);
+        cos_theta = cos_theta_dist(rng);
+        const double sin_theta = std::sqrt(1.0 - cos_theta * cos_theta);
+        
+        direction_x = sin_theta * std::cos(phi);
+        direction_y = sin_theta * std::sin(phi);
+        direction_z = cos_theta;
+        
+        // Find the bead positions for each bead in the fiber
+        for (int b = 0; b < type.beads_per_fiber; b++) {
+            const double offset = b * spacing;
+            const Vec3 bead_pos = {start_x + offset * direction_x,
+                                   start_y + offset * direction_y,
+                                   start_z + offset * direction_z};
+            
+            // Check the eligibility of the bead position
+            const int x_int = static_cast<int>(std::floor(bead_pos.x));
+            const int y_int = static_cast<int>(std::floor(bead_pos.y));
+            const int z_int = static_cast<int>(std::floor(bead_pos.z));
+            
+            if (is_excluded(x_int, y_int, z_int)) {
+                break;
+            }
+            
+            fiber_bead_positions.push_back(bead_pos);
+        }
+        
+        if (fiber_bead_positions.size() == static_cast<std::size_t>(type.beads_per_fiber)) {
+            found_direction = true;
+        }
+    }
+    
+    return fiber_bead_positions;
+}
+
+/**
  * @brief Generate initial bead arrays, stretching bonds, and bending triplets.
  * @return No value.
  * @note C++ bead/fiber indices are zero-based; bead_lammps_ids contains stable one-based engine IDs.
@@ -289,14 +412,6 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
 void ECM::build_ecm() {
     // Prepare independent geometry distributions for the selected dimension.
     std::mt19937 rng(params.seed);
-    std::uniform_real_distribution<double> x_dist(0.0, params.sizex);
-    std::uniform_real_distribution<double> y_dist(0.0, params.sizey);
-    std::uniform_real_distribution<double> z_dist(0.0, 1.0);
-    if (params.sizez != 1.0) {
-        z_dist = std::uniform_real_distribution<double>(0.0, params.sizez);
-    }
-    std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
-    std::uniform_real_distribution<double> cos_theta_dist(-1.0, 1.0);
 
     // Reserve parallel arrays whose entries share zero-based bead indices.
     std::size_t totalBeads = 0;
@@ -312,45 +427,26 @@ void ECM::build_ecm() {
     int fiber = 0;
     for (std::size_t typeIndex = 0; typeIndex < params.fiber_type_parameters.size(); ++typeIndex) {
         const auto &type = params.fiber_type_parameters[typeIndex];
-        const double spacing = type.length / (type.beads_per_fiber - 1);
+        
         // Sample a fiber origin and orientation, then place equally spaced beads.
         for (int f = 0; f < type.count; ++f, ++fiber) {
             fiber_type_indices.push_back(static_cast<int>(typeIndex));
-
-            const double start_x = x_dist(rng);
-            const double start_y = y_dist(rng);
-            const double start_z = params.sizez == 1.0 ? 0.0 : z_dist(rng);
-            const double phi = angle_dist(rng);
-
-            // Use uniform cos(theta) for isotropic 3D orientations; 2D uses one angle.
-            double direction_x, direction_y, direction_z;
+            
+            std::vector<Vec3> fiber_bead_positions;
             if (params.sizez != 1.0) {
-
-                const double cos_theta = cos_theta_dist(rng);
-                const double sin_theta = std::sqrt(1.0 - cos_theta * cos_theta);
-
-                direction_x = sin_theta * std::cos(phi);
-                direction_y = sin_theta * std::sin(phi);
-                direction_z = cos_theta;
+                fiber_bead_positions = sample_fiber3D(type, rng);
             }
             else {
-                direction_x = std::cos(phi);
-                direction_y = std::sin(phi);
-                direction_z = 0.0;
+                fiber_bead_positions = sample_fiber2D(type, rng);
             }
 
             const int base = static_cast<int>(initial_bead_positions.size());
             // Append initial coordinates, fiber membership, and frozen/mobile classification.
             for (int b = 0; b < type.beads_per_fiber; b++) {
-                const double offset = b * spacing;
-                const Vec3 pos = {start_x + offset * direction_x,
-                                  start_y + offset * direction_y,
-                                  start_z + offset * direction_z};
-
                 bead_lammps_ids.push_back(base + b + 1);
-                initial_bead_positions.push_back(pos);
+                initial_bead_positions.push_back(fiber_bead_positions[b]);
                 bead_fiber_indices.push_back(fiber);
-                bead_is_frozen.push_back(bead_is_in_edge(pos));
+                bead_is_frozen.push_back(bead_is_in_edge(fiber_bead_positions[b]));
                 bead_is_adhesion.push_back(false);
             }
             // Assign stretching and bending types independently of frozen/mobile atom types.
@@ -363,7 +459,6 @@ void ECM::build_ecm() {
         }
     }
 }
-
 
 /**
  * @brief Load parameters, build initial topology, and open the LAMMPS simulation.
