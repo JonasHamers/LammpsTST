@@ -12,12 +12,12 @@ extern Parameter par;
 using namespace std::string_literals;
 
 int annihilation_penalty(int num_destroyed) {
-  return num_destroyed * par.adhesion_annihilation_penalty;
+  return num_destroyed * par.adhesions.adhesion_annihilation_penalty;
 }
 
 int overflow_penalty(int num_present) {
-  if (num_present > par.adhesions_per_pixel_overflow)
-    return num_present * par.adhesions_per_pixel_overflow_penalty;
+  if (num_present > par.adhesions.adhesions_per_pixel_overflow)
+    return num_present * par.adhesions.adhesions_per_pixel_overflow_penalty;
 
   return 0;
 }
@@ -62,7 +62,7 @@ std::vector<PixelDisplacement> extension_displacements(CellularPotts const &ca,
                                                        PixelPos target_pixel) {
   std::vector<PixelDisplacement> displacements;
 
-  std::string mechanism(par.adhesion_extension_mechanism);
+  std::string mechanism(par.adhesions.adhesion_extension_mechanism);
 
   if (mechanism == "random")
     // We return all possible displacements here, select_displacement()
@@ -126,10 +126,10 @@ select_displacement(AdhesionIndex const &index, PixelPos target_pixel,
                     std::vector<PixelDisplacement> const &possibilities) {
   auto target_adhesions = index.get_adhesions(target_pixel);
 
-  if (par.adhesion_displacement_selection == "uniform"s)
+  if (par.adhesions.adhesion_displacement_selection == "uniform"s)
     return select_displacement_uniform(target_adhesions, possibilities);
 
-  if (par.adhesion_displacement_selection == "gradient"s)
+  if (par.adhesions.adhesion_displacement_selection == "gradient"s)
     return select_displacement_gradient(target_adhesions, possibilities);
 
   throw std::runtime_error(

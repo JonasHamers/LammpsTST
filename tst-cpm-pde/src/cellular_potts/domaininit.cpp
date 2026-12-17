@@ -83,7 +83,7 @@ int GrowInCellsInRectangle(Grid &grid, int init_cells, int cell_size,
         growth.add_pixel(i, {x,y});
     }
 
-    std::mt19937 rng(par.rseed); 
+    std::mt19937 rng(par.cpm.rseed); 
 
     bool any_cell_can_grow = true; // If there is a single cell that can grow, we try to grow it
     while (any_cell_can_grow) {
@@ -136,8 +136,8 @@ int FillRectangleWithCell(Grid &grid, int spin, PixelPos upper_left, PixelPos lo
 
 int PutCellsInRectangle(Grid &grid, int n_cells, int cell_size, PixelPos upper_left, PixelPos lower_right) {
     int cell_num = 1; // Find the largest spin already in the grid
-    for (int i = 0 ; i < par.sizex; i++)  
-    for (int j = 0 ; j < par.sizey; j++)  
+    for (int i = 0 ; i < par.domain.sizex; i++)  
+    for (int j = 0 ; j < par.domain.sizey; j++)  
         {
             auto spin = grid.get({i,j});
             if (spin == cell_num)
@@ -163,7 +163,7 @@ int PutCellsInRectangle(Grid &grid, int n_cells, int cell_size, PixelPos upper_l
                        + ((y-upper_left.y) / size_of_cell_side) * num_cell_x;
             std::cerr << "(" << x << ',' << y << ':' << spin << ')';
             if (spin < cell_num + n_cells)  {
-                if (x>0 && y> 0 && x< par.sizex-1 && y < par.sizey-1)
+                if (x>0 && y> 0 && x< par.domain.sizex-1 && y < par.domain.sizey-1)
                     grid.set({x,y}, spin);
                 // std::cout << "Setted cell " << spin << " at " << PixelPos(x,y) << '\n';
             }
@@ -172,14 +172,14 @@ int PutCellsInRectangle(Grid &grid, int n_cells, int cell_size, PixelPos upper_l
 
 void AddWall(Grid &grid, PixelPos pos)
 {
-    if (pos.x < 0 || pos.y < 0 || pos.x > par.sizex || pos.y > par.sizey)
+    if (pos.x < 0 || pos.y < 0 || pos.x > par.domain.sizex || pos.y > par.domain.sizey)
     {
         throw std::out_of_range("AddWall: position is Out of range");
     }
 
     for (auto const &nbh : Neighbours(pos))
     {
-        if (nbh.x < 0 || nbh.y < 0 || nbh.x >= par.sizex || nbh.y >= par.sizey)
+        if (nbh.x < 0 || nbh.y < 0 || nbh.x >= par.domain.sizex || nbh.y >= par.domain.sizey)
             continue;
         std::cerr << "Wall at " << nbh.x << "," << nbh.y << "has value"
                   << grid.get(nbh) << "\n";

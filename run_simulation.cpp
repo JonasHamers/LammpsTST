@@ -9,29 +9,33 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
 #include "ecm.hpp"
+#include "tst-cpm-pde/src/parameters/parameter.hpp"
+
+extern Parameter par;
 
 /**
  * @brief Construct, settle, minimize, and optionally evolve a Gaussian-coupled ECM.
  * @param argc Number of command-line arguments.
  * @param argv Program name, optional parameter path, then optional --pde-test cycles output_dir.
  * @return 0 on success; 1 after reporting an exception.
- * @note The PDE test runs 1000 settling steps, then cycles of 100 production steps.
+ * @note The run settings define the settling and production steps.
  * @note Output paths can be overwritten by the C++ driver; the Python runner requires a new directory.
  */
 int main(int argc, char **argv) {
     // Start the driver wall clock before parameter parsing and network construction.
     const auto runStart = std::chrono::steady_clock::now();
-    const char *params_path = argc > 1 ? argv[1] : "params.txt";
+    const char *params_path = argc > 1 ? argv[1] : "tst-cpm-pde/data/LammpsTST.par";
 
     try {
         // Parse the optional experiment arguments before opening LAMMPS.
         const bool pdeTest = argc > 2 && std::string(argv[2]) == "--pde-test";
         if ((argc > 2 && !pdeTest) || (pdeTest && argc != 5))
-            throw std::invalid_argument("usage: run_fibers [params.txt [--pde-test cycles output_dir]]");
+            throw std::invalid_argument("usage: run_fibers [settings.par [--pde-test cycles output_dir]]");
         int cycles = 0;
         std::string outputDir;
         if (pdeTest) {
@@ -45,14 +49,16 @@ int main(int argc, char **argv) {
             std::filesystem::create_directories(outputDir);
         }
         // Construct initial geometry/topology and identify the engine's particle groups.
-        ECM ecm(params_path);
-        const bool is_2d = ecm.params.sizez == 1.0;
+        par.Read(params_path);
+        const int stepsPerCycle = par.run.ecm_steps_per_mcs;
+        if (pdeTest && cycles > std::numeric_limits<int>::max() / stepsPerCycle)
+            throw std::invalid_argument("Total production steps exceed the supported range");
+        ECM ecm(par);
+        const auto &geometry = ecm.geometry();
+        const bool is_2d = par.domain.sizez == 1.0;
 
         // The experiment chooses the workflow; ECM configures and coordinates its engine.
-        constexpr int settlingSteps = 1000;
-        constexpr int stepsPerCycle = 100;
-        const double mdTimestep = ecm.params.md_timestep;
-        ecm.prepare_simulation(pdeTest, settlingSteps);
+        ecm.prepare_simulation(pdeTest, par.run.ecm_settling_steps);
 
         if (pdeTest) {
             // Reset production time while retaining the Brownian random stream.
@@ -60,26 +66,26 @@ int main(int argc, char **argv) {
 
             // Gaussian centers are field-array coordinates measured from the box's lower bound.
             // LOX and MMP peak on opposite sides of the box. 
-            const double centerX = 0.5 * ecm.params.sizex_extended;
-            const double centerY = 0.5 * ecm.params.sizey_extended;
-            const double centerZ = 0.5 * ecm.params.sizez_extended;
-            const double loxCenterX = centerX - ecm.params.sizex_extended / 8.0;
-            const double mmpCenterX = centerX + ecm.params.sizex_extended / 8.0;
+            const double centerX = 0.5 * geometry.sizex_extended;
+            const double centerY = 0.5 * geometry.sizey_extended;
+            const double centerZ = 0.5 * geometry.sizez_extended;
+            const double loxCenterX = centerX - geometry.sizex_extended / 8.0;
+            const double mmpCenterX = centerX + geometry.sizex_extended / 8.0;
             const double sigma = (is_2d
-                ? std::min(ecm.params.sizex_extended, ecm.params.sizey_extended)
-                : std::min({ecm.params.sizex_extended, ecm.params.sizey_extended,
-                            ecm.params.sizez_extended})) / 10.0;
+                ? std::min(geometry.sizex_extended, geometry.sizey_extended)
+                : std::min({geometry.sizex_extended, geometry.sizey_extended,
+                            geometry.sizez_extended})) / 10.0;
 
             // Reuse one field buffer: creation and deletion consume it sequentially.
             std::vector<std::vector<double>> field;
             std::vector<std::vector<std::vector<double>>> field3d;
             if (is_2d) {
-                field.assign(ecm.params.sizex_extended,
-                             std::vector<double>(ecm.params.sizey_extended));
+                field.assign(geometry.sizex_extended,
+                             std::vector<double>(geometry.sizey_extended));
             } else {
-                field3d.assign(ecm.params.sizex_extended,
-                    std::vector<std::vector<double>>(ecm.params.sizey_extended,
-                        std::vector<double>(ecm.params.sizez_extended)));
+                field3d.assign(geometry.sizex_extended,
+                    std::vector<std::vector<double>>(geometry.sizey_extended,
+                        std::vector<double>(geometry.sizez_extended)));
             }
             const auto axisFactors = [sigma](int size, double center) {
                 std::vector<double> factors(size);
@@ -89,11 +95,11 @@ int main(int argc, char **argv) {
                 }
                 return factors;
             };
-            const auto loxX = axisFactors(ecm.params.sizex_extended, loxCenterX);
-            const auto mmpX = axisFactors(ecm.params.sizex_extended, mmpCenterX);
-            const auto gaussianY = axisFactors(ecm.params.sizey_extended, centerY);
+            const auto loxX = axisFactors(geometry.sizex_extended, loxCenterX);
+            const auto mmpX = axisFactors(geometry.sizex_extended, mmpCenterX);
+            const auto gaussianY = axisFactors(geometry.sizey_extended, centerY);
             const auto gaussianZ = is_2d ? std::vector<double>{}
-                : axisFactors(ecm.params.sizez_extended, centerZ);
+                : axisFactors(geometry.sizez_extended, centerZ);
 
             const auto fillField = [&](const std::vector<double> &gaussianX, double peak) {
                 if (is_2d) {
@@ -122,6 +128,11 @@ int main(int argc, char **argv) {
             const auto elapsedSeconds = [](Clock::time_point start) {
                 return std::chrono::duration<double>(Clock::now() - start).count();
             };
+            const int extension = static_cast<int>(geometry.edge_extension);
+            const ConcentrationSampler2D sample_2d = [&](int x, int y) {
+                return field.at(x + extension).at(y + extension);
+            };
+
             // Run each production block before updating the Gaussian and crosslinks.
             for (int cycle = 1; cycle <= cycles; ++cycle) {
                 const int step = cycle * stepsPerCycle;
@@ -134,7 +145,7 @@ int main(int argc, char **argv) {
                           << elapsedSeconds(runStart) << " s" << std::endl;
                 // Both decisions use the same pre-update network and live positions.
                 const double peak = static_cast<double>(cycle) / cycles;
-                const double duration = mdTimestep * stepsPerCycle;
+                const double duration = par.run.ecm_remodeling_duration;
                 const std::string stem = outputDir + "/step_" + std::to_string(step);
 
                 // Keep the existing LOX filenames for the renderer and save MMP separately.
@@ -152,8 +163,8 @@ int main(int argc, char **argv) {
                         values.exceptions(std::ios::failbit | std::ios::badbit);
                         values << std::setprecision(17)
                                << "# 3D Gaussian sampled at (x+0.5, y+0.5, z+0.5)\n"
-                               << "shape = " << ecm.params.sizex_extended << " "
-                               << ecm.params.sizey_extended << " " << ecm.params.sizez_extended << "\n"
+                               << "shape = " << geometry.sizex_extended << " "
+                               << geometry.sizey_extended << " " << geometry.sizez_extended << "\n"
                                << "center = " << xCenter << " " << centerY << " " << centerZ << "\n"
                                << "sigma = " << sigma << "\n"
                                << "peak = " << peak << "\n";
@@ -164,7 +175,7 @@ int main(int argc, char **argv) {
                 saveField("", loxCenterX);
                 const auto creationStart = Clock::now();
                 const auto toCreate = is_2d
-                    ? ecm.select_PDE_crosslinks_to_create(field, duration)
+                    ? ecm.select_PDE_crosslinks_to_create(sample_2d, duration)
                     : ecm.select_PDE_crosslinks_to_create(field3d, duration);
                 std::cout << "TIMING cycle " << cycle << ", step " << step
                           << ": select creation = " << elapsedSeconds(creationStart)
@@ -175,7 +186,7 @@ int main(int argc, char **argv) {
                 saveField(".mmp", mmpCenterX);
                 const auto deletionStart = Clock::now();
                 const auto toDelete = is_2d
-                    ? ecm.select_PDE_crosslinks_to_delete(field, duration)
+                    ? ecm.select_PDE_crosslinks_to_delete(sample_2d, duration)
                     : ecm.select_PDE_crosslinks_to_delete(field3d, duration);
                 std::cout << "TIMING cycle " << cycle << ", step " << step
                           << ": select deletion = " << elapsedSeconds(deletionStart)

@@ -19,11 +19,11 @@ extern Parameter par;
  */
 std::vector<PixelDisplacement> neighbour_list() {
     std::vector<PixelDisplacement> result;
-    int radius = static_cast<int>(ceil(par.adhesion_zone_radius));
+    int radius = static_cast<int>(ceil(par.adhesions.adhesion_zone_radius));
   
     for (int dy = -radius; dy <= radius; ++dy) {
         for (int dx = -radius; dx <= radius; ++dx) {
-            if (sqr(dy) + sqr(dx) <= sqr(par.adhesion_zone_radius)) result.emplace_back(dx, dy);
+            if (sqr(dy) + sqr(dx) <= sqr(par.adhesions.adhesion_zone_radius)) result.emplace_back(dx, dy);
         }
     }
     
@@ -34,15 +34,15 @@ std::vector<PixelPos> adhesion_zone(CellularPotts const &ca) {
     std::vector<PixelPos> result;
     auto neighbours = neighbour_list();
 
-    for (int y = 0; y < par.sizey; ++y) {
-        for (int x = 0; x < par.sizex; ++x) {
+    for (int y = 0; y < par.domain.sizey; ++y) {
+        for (int x = 0; x < par.domain.sizex; ++x) {
             PixelPos pixel(x, y);
 
             int cur_cell = ca.Sigma(x, y);
             if (cur_cell > 0) {
                 for (PixelDisplacement nb : neighbours) {
                     PixelPos np = pixel + nb;
-                    if ((np.x >= 0) && (np.x < par.sizex) && (np.y >= 0) && (np.y < par.sizey) && (ca.Sigma(np.x, np.y) != cur_cell)) {
+                    if ((np.x >= 0) && (np.x < par.domain.sizex) && (np.y >= 0) && (np.y < par.domain.sizey) && (ca.Sigma(np.x, np.y) != cur_cell)) {
                         result.push_back(pixel);
                         break;
                     }

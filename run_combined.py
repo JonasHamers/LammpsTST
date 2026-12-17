@@ -44,8 +44,8 @@ def run_simulation(command, *, cwd, log, viewer=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--params", type=Path, default=TST / "data/combined_run.par",
-                        help="CPM parameter file (default: combined_run.par)")
+    parser.add_argument("--params", type=Path, default=TST / "data/LammpsTST.par",
+                        help="Simulation parameter file (default: LammpsTST.par)")
     parser.add_argument("--mcs", type=int, help="Override the number of CPM steps")
     parser.add_argument("--live", action="store_true", help="Show each saved frame in a live window")
     parser.add_argument("--stride", type=int, help="Save and display a frame every N MCS")
@@ -73,7 +73,7 @@ def main():
         for line in lines:
             key, sep, value = line.partition("=")
             name = key.strip()
-            if sep and name in ("Jtable", "colortable", "ecm_parameter_file"):
+            if sep and name in ("Jtable", "colortable"):
                 path_value = value.split("#", 1)[0].strip()
                 if path_value:
                     input_path = Path(path_value)

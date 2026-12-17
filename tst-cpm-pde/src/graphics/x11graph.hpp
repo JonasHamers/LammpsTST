@@ -72,10 +72,10 @@ X11Graphics::X11Graphics(int xsize, int ysize, const char *movie_file)
 
   // X11Graphics Initialisation
   // Open window, etc.
-  if (par.graphics)
+  if (par.run.graphics)
     InitGraphics(xfield, yfield);
 
-  if (par.store) {
+  if (par.run.store) {
     if (movie_file) {
       movie_file_name = strdup(movie_file);
       store = true;
@@ -112,7 +112,7 @@ void X11Graphics::BeginScene(void) {
 }
 
 void X11Graphics::EndScene(void) {
-  if (par.graphics) {
+  if (par.run.graphics) {
 #ifdef USE_XSHM
     if (shm) { // shared memory extension available?
       XShmPutImage(display, window, windowGC, image, 0, 0, 0, 0, image->width,
@@ -124,7 +124,7 @@ void X11Graphics::EndScene(void) {
   }
 
   static int thetime = 0;
-  if (store && !(thetime++ % par.storage_stride))
+  if (store && !(thetime++ % par.run.storage_stride))
     StoreCompPict();
 }
 
@@ -196,7 +196,7 @@ void X11Graphics::ReadColorTable(XColor *cols) {
   char name[50];
   FILE *fpc;
 
-std::string colortable_path = par.ResolveInputPath(par.colortable);
+std::string colortable_path = par.ResolveInputPath(par.run.colortable);
     
   if ((fpc = fopen(colortable_path.c_str(), "r")) == NULL) {
     char *message = (char *)malloc(200 * sizeof(char));
@@ -255,7 +255,7 @@ int X11Graphics::GetXYCoo(int *X, int *Y) {
   KeySym key;
   XComposeStatus cs;
 
-  if (par.graphics) {
+  if (par.run.graphics) {
 
     /* initialise oldwidth and oldheight */
     if (oldwidth == 0 && oldheight == 0) {
@@ -320,7 +320,7 @@ int X11Graphics::GetXYCoo(int *X, int *Y) {
 
 int X11Graphics::XExposep() {
 
-  if (par.graphics)
+  if (par.run.graphics)
 
     if (event.xany.window == window)
 
@@ -381,7 +381,7 @@ void X11Graphics::InitGraphics(int xsize, int ysize) {
   hsize = xfield = xsize;
   vsize = yfield = ysize;
 
-  if (par.graphics) {
+  if (par.run.graphics) {
     if (!display)
       display = XOpenDisplay(server);
     if (!display) {
@@ -476,7 +476,7 @@ void X11Graphics::InitGraphics(int xsize, int ysize) {
   }
 #endif
   // shm=0;
-  printf("store %d, graphics %d\n", store, par.graphics);
+  printf("store %d, graphics %d\n", store, par.run.graphics);
   printf("depth/8 = %d\n", depth / 8);
   if (pseudoCol8) {
     image_data = (char *)malloc(xfield * yfield * sizeof(char));
@@ -539,7 +539,7 @@ void X11Graphics::InitGraphics(int xsize, int ysize) {
     }
 
     // Create XImage structure
-    if (par.graphics) {
+    if (par.run.graphics) {
       image = XCreateImage(display, visual, depth, ZPixmap, 0, image_data,
                            xfield, yfield, 8, 0);
       // Clear image
@@ -568,12 +568,12 @@ void X11Graphics::InitGraphics(int xsize, int ysize) {
 
 void X11Graphics::CloseGraphics() {
   /* Free the memory that was allocated in InitGraphics */
-  if (par.graphics) {
+  if (par.run.graphics) {
     XClearWindow(display, window);
     XDestroyImage(image);
   }
 
-  if (par.graphics) {
+  if (par.run.graphics) {
     XFreeGC(display, windowGC);
     XDestroyWindow(display, window);
     XCloseDisplay(display);
@@ -589,7 +589,7 @@ void X11Graphics::Point(int color, int x, int y) {
   //} else {
   if (color < 0)
     color = 0;
-  if (par.graphics)
+  if (par.run.graphics)
     XPutPixel(image, x, y, colors[color].pixel);
   movie_data[x + y * xfield] = (unsigned char)color;
   //}
@@ -663,7 +663,7 @@ void X11Graphics::Field(const int **r, int mag) {
       Point(r[x / mag][y / mag], x, y);
     }
   }
-  if (par.graphics)
+  if (par.run.graphics)
     EndScene();
 }
 
@@ -715,7 +715,7 @@ void X11Graphics::InitStore(void) {
 
 int X11Graphics::DetectControl() {
   int mouse = 0;
-  if (par.graphics) {
+  if (par.run.graphics) {
     while (XEventsQueued(display, QueuedAfterFlush) > 0) {
       XNextEvent(display, &event);
       switch (event.type) {

@@ -43,7 +43,7 @@ INIT {
   try {
 
     // Define initial distribution of cells
-    CPM->GrowInCells(par.n_init_cells, par.size_init_cells, par.subfield);
+    CPM->GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, par.cpm.subfield);
     CPM->ConstructInitCells(*this);
 
     // If we have only one big cell and divide it a few times
@@ -51,7 +51,7 @@ INIT {
     //
     // The behavior can be changed in the parameter file using
     // parameters n_init_cells, size_init_cells and divisions
-    for (int i = 0; i < par.divisions; i++) {
+    for (int i = 0; i < par.cpm.divisions; i++) {
       CPM->DivideCells();
     }
 
@@ -77,7 +77,7 @@ TIMESTEP {
     dish->CPM->AmoebaeMove(dish->PDEfield);
 
     // cerr << "Done\n";
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
 
       int tx, ty;
       BeginScene();
@@ -91,9 +91,9 @@ TIMESTEP {
       info->Menu();
     }
 
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
       char fname[200], fname_mcds[200];
-      snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+      snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
 
       BeginScene();
 
@@ -124,7 +124,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

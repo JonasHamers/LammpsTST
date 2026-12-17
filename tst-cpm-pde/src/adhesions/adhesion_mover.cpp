@@ -82,7 +82,7 @@ double AdhesionMover::move_dh(PixelPos source_pixel, PixelPos target_pixel,
     auto num_target_adhesions = adhesions_at_pixel.size();
     if (num_target_adhesions > 0)
     {
-        if (par.adhesion_yielding)
+        if (par.adhesions.adhesion_yielding)
         {
             target_dh = compute_yielding_penalty(adhesions_at_pixel);
             displacements.target = AdhesionDisplacements::annihilated;
@@ -154,7 +154,7 @@ void AdhesionMover::remove_trailing_adhesions(){
                 index_.remove_adhesion(adh, FA_BREAKING_OPTIONS::TRAILING, ca_.Time());
             }
         } else {
-            if (par.only_tipcell_adh && cell.getTau() == 2) {
+            if (par.adhesions.only_tipcell_adh && cell.getTau() == 2) {
                  for (auto adh : adhs) {
                      index_.remove_adhesion(adh, FA_BREAKING_OPTIONS::TRAILING, ca_.Time() );
                  }
@@ -172,7 +172,7 @@ void AdhesionMover::remove_broken_adhesions()
         auto adhs = posadh.second;
         for (auto adh : adhs)
         {
-            if (adh.size <= par.adhesion_integrin_N0)
+            if (adh.size <= par.adhesions.adhesion_integrin_N0)
             {
                 index_.remove_adhesion(adh,FA_BREAKING_OPTIONS::BROKEN, ca_.Time());
             }
@@ -215,13 +215,13 @@ compute_yielding_penalty(const std::vector<AdhesionWithEnvironment> adhesions)
     Integrin total(0);
     for (auto const &adh : adhesions)
     {
-        total += adh.size - par.adhesion_integrin_N0;
+        total += adh.size - par.adhesions.adhesion_integrin_N0;
     }
 
     Integrin resisting = std::max(0, total);
     // The 1.0 (with .0) makes the division a division of doubles instead of
     // division of ints.
     double fraction(1.0 * resisting /
-                    (1.0 * (par.adhesion_yielding_Nh + resisting)));
-    return fraction * par.adhesion_yielding_lambda ;
+                    (1.0 * (par.adhesions.adhesion_yielding_Nh + resisting)));
+    return fraction * par.adhesions.adhesion_yielding_lambda ;
 }

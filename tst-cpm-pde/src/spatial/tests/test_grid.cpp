@@ -17,8 +17,8 @@ TEST_CASE("Creating grid", "[grid]")
 {
     SECTION("")
     {
-        par.sizex = 10;
-        par.sizey = 10;
+        par.domain.sizex = 10;
+        par.domain.sizey = 10;
         auto grid = Grid();
         REQUIRE(grid.get({3, 4}) == 0);
     }
@@ -28,8 +28,8 @@ TEST_CASE("Neighbours", "[grid]")
 {
     SECTION("")
     {
-        par.sizex = 10;
-        par.sizey = 10;
+        par.domain.sizex = 10;
+        par.domain.sizey = 10;
         auto grid = Grid();
 
         std::vector<PixelDisplacement> v = {{-1, -1}, {0, -1}, {1, -1},

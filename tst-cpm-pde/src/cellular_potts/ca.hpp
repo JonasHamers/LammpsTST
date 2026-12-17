@@ -459,7 +459,7 @@ public:
   void linePlotPos(int x, int y, Graphics *graphics);
 
   inline void fillCellColArr(int *arr) {
-    for (int dex = 0; dex < par.sizex * par.sizey; dex++) {
+    for (int dex = 0; dex < par.domain.sizex * par.domain.sizey; dex++) {
       int pos = sigma[0][dex];
       if (pos != 0) {
         arr[dex] = (*cell)[pos].Colour();

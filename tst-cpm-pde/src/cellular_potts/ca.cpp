@@ -76,10 +76,10 @@ extern Parameter par;
 
 using namespace std;
 void CellularPotts::BaseInitialisation(vector<Cell> *cells) {
-  CopyProb(par.T);
+  CopyProb(par.cpm.T);
   cell = cells;
-  if (par.neighbours >= 1 && par.neighbours <= 4)
-    n_nb = nbh_level[par.neighbours];
+  if (par.cpm.neighbours >= 1 && par.cpm.neighbours <= 4)
+    n_nb = nbh_level[par.cpm.neighbours];
   else
     throw "Panic in CellularPotts: parameter neighbours invalid (choose "
           "[1-4]).";
@@ -132,8 +132,8 @@ CellularPotts::CellularPotts(vector<Cell> *cells, const int sx, const int sy, co
         }
     }
 
-  if (par.neighbours >= 1 && par.neighbours <= 4)
-    n_nb = nbh_level[par.neighbours];
+  if (par.cpm.neighbours >= 1 && par.cpm.neighbours <= 4)
+    n_nb = nbh_level[par.cpm.neighbours];
   else
     throw "Panic in CellularPotts: parameter neighbours invalid (choose [1-4])";
 }
@@ -149,7 +149,7 @@ CellularPotts::CellularPotts(void) : adhesion_mover(*this) {
     edgelist = nullptr;
     orderedgelist = nullptr;
 
-    CopyProb(par.T);
+    CopyProb(par.cpm.T);
 
     // fill borders with special border state
     for (int x = 0; x < sizex; x++) {
@@ -162,7 +162,7 @@ CellularPotts::CellularPotts(void) : adhesion_mover(*this) {
         sigma[sizex - 1][y] = -1;
     }
   
-    if (par.neighbours >= 1 && par.neighbours <= 4) n_nb = nbh_level[par.neighbours];
+    if (par.cpm.neighbours >= 1 && par.cpm.neighbours <= 4) n_nb = nbh_level[par.cpm.neighbours];
     else throw "Panic in CellularPotts: parameter neighbours invalid (choose [1-4])";
 }
 
@@ -239,9 +239,9 @@ void CellularPotts::AllocateMatrix(Dish &beast) {
 
 void CellularPotts::InitialiseEdgeList(void) {
   edgelist =
-      new int[(par.sizex - 2) * (par.sizey - 2) * nbh_level[par.neighbours]];
+      new int[(par.domain.sizex - 2) * (par.domain.sizey - 2) * nbh_level[par.cpm.neighbours]];
   orderedgelist =
-      new int[(par.sizex - 2) * (par.sizey - 2) * nbh_level[par.neighbours]];
+      new int[(par.domain.sizex - 2) * (par.domain.sizey - 2) * nbh_level[par.cpm.neighbours]];
   sizeedgelist = 0;
   int pixel;
   int neighbour;
@@ -251,27 +251,27 @@ void CellularPotts::InitialiseEdgeList(void) {
 
   // Initialise both edgelist and orderedgelist to have -1 everywhere
   for (int k = 0;
-       k < (par.sizex - 2) * (par.sizey - 2) * nbh_level[par.neighbours]; k++) {
+       k < (par.domain.sizex - 2) * (par.domain.sizey - 2) * nbh_level[par.cpm.neighbours]; k++) {
     edgelist[k] = -1;
     orderedgelist[k] = -1;
   }
 
   for (int k = 0;
-       k < (par.sizex - 2) * (par.sizey - 2) * nbh_level[par.neighbours]; k++) {
+       k < (par.domain.sizex - 2) * (par.domain.sizey - 2) * nbh_level[par.cpm.neighbours]; k++) {
     // Loop over all edges
     // Outermost loop is over the y-coordinate
     // Middle loop is over the x-coordinate
     // Innermost loop is over the neighbours.
 
-    pixel = k / nbh_level[par.neighbours];
-    neighbour = k % nbh_level[par.neighbours] + 1;
+    pixel = k / nbh_level[par.cpm.neighbours];
+    neighbour = k % nbh_level[par.cpm.neighbours] + 1;
     x = pixel % (sizex - 2) + 1;
     y = pixel / (sizex - 2) + 1;
     c = sigma[x][y];
     xp = nx[neighbour] + x;
     yp = ny[neighbour] + y;
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
       if (xp <= 0)
@@ -300,7 +300,7 @@ void CellularPotts::InitialiseEdgeList(void) {
 }
 
 double sat(double x) {
-  return x / (par.saturation * x + 1.);
+  return x / (par.cpm.saturation * x + 1.);
   // return x;
 }
 
@@ -308,7 +308,7 @@ int CellularPotts::IsingDeltaH(int x, int y, PDE *PDEfield) {
   int DH = 0, H_before = 0, H_after = 0;
   int i, sxy;
   int neigh_sxy;
-  int J = par.lambda;
+  int J = par.cpm.lambda;
 
   /* Compute energydifference *IF* the flip were to occur */
   sxy = sigma[x][y];
@@ -323,7 +323,7 @@ int CellularPotts::IsingDeltaH(int x, int y, PDE *PDEfield) {
     xn = x + nx[i];
     yn = y + ny[i];
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
@@ -369,7 +369,7 @@ int CellularPotts::PottsDeltaH(int x, int y, int new_state) {
   int DH = 0, H_before = 0, H_after = 0;
   int i, sxy;
   int neigh_sxy;
-  int J = par.lambda;
+  int J = par.cpm.lambda;
 
   /* Compute energydifference *IF* the flip were to occur */
   sxy = sigma[x][y];
@@ -381,7 +381,7 @@ int CellularPotts::PottsDeltaH(int x, int y, int new_state) {
     xn = x + nx[i];
     yn = y + ny[i];
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
@@ -447,7 +447,7 @@ int CellularPotts::KawasakiDeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
     xpn = xp + nx[i];
     ypn = yp + ny[i];
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
@@ -540,14 +540,14 @@ int CellularPotts::DeltaH(int x, int y, int xp, int yp,
     }
 
     /* ACT model */
-    if (par.lambda_Act && par.max_Act) {
+    if (par.cpm.lambda_Act && par.cpm.max_Act) {
         auto dh_act = ACT::DeltaH(act_field, sigma, {xp, yp}, {x, y},
-                                  par.lambda_Act, par.max_Act);
+                                  par.cpm.lambda_Act, par.cpm.max_Act);
         DH -= dh_act;
     }
 
     /* Individual adhesions with ECM */
-    if (par.adhesions_enabled) {
+    if (par.adhesions.adhesions_enabled) {
         if (adh_disp) {
             double adh_dh = adhesion_mover.move_dh({xp, yp}, {x, y}, *adh_disp);
             DH += static_cast<int>(round(adh_dh));
@@ -569,7 +569,7 @@ int CellularPotts::Perimeter_DeltaH(int x,int y,int xp, int yp){
 
   if (sxyp == MEDIUM) {
     DH_perimeter -=
-        par.lambda_perimeter *
+        par.cpm.lambda_perimeter *
         (DSQR((*cell)[sxy].Perimeter() - (*cell)[sxy].TargetPerimeter()) -
         DSQR(GetNewPerimeterIfXYWereRemoved(sxy, x, y) -
               (*cell)[sxy].TargetPerimeter()));
@@ -577,7 +577,7 @@ int CellularPotts::Perimeter_DeltaH(int x,int y,int xp, int yp){
   } else if (sxy == MEDIUM) {
 
     DH_perimeter -=
-        par.lambda_perimeter *
+        par.cpm.lambda_perimeter *
         (DSQR((*cell)[sxyp].Perimeter() - (*cell)[sxyp].TargetPerimeter()) -
         DSQR(GetNewPerimeterIfXYWereAdded(sxyp, x, y) -
               (*cell)[sxyp].TargetPerimeter()));
@@ -587,13 +587,13 @@ int CellularPotts::Perimeter_DeltaH(int x,int y,int xp, int yp){
   else {
 
     DH_perimeter -=
-        par.lambda_perimeter *
+        par.cpm.lambda_perimeter *
         ((DSQR((*cell)[sxyp].Perimeter() - (*cell)[sxyp].TargetPerimeter()) -
           DSQR(GetNewPerimeterIfXYWereAdded(sxyp, x, y) -
               (*cell)[sxyp].TargetPerimeter())));
 
     DH_perimeter -=
-        par.lambda_perimeter *
+        par.cpm.lambda_perimeter *
         (DSQR((*cell)[sxy].Perimeter() - (*cell)[sxy].TargetPerimeter()) -
         DSQR(GetNewPerimeterIfXYWereRemoved(sxy, x, y) -
               (*cell)[sxy].TargetPerimeter()));
@@ -609,15 +609,15 @@ int CellularPotts::Area_DeltaH(int x,int y,int xp, int yp){
   int DH_area=0;
 
   if (sxyp == MEDIUM) {
-    DH_area += (int)(par.lambda * (1. - 2. * (double)((*cell)[sxy].Area() -
+    DH_area += (int)(par.cpm.lambda * (1. - 2. * (double)((*cell)[sxy].Area() -
                                                 (*cell)[sxy].TargetArea())));
   } else if (sxy == MEDIUM) {
     DH_area +=
-        (int)((par.lambda * (1. + 2. * (double)((*cell)[sxyp].Area() -
+        (int)((par.cpm.lambda * (1. + 2. * (double)((*cell)[sxyp].Area() -
                                                 (*cell)[sxyp].TargetArea()))));
   } else
     DH_area += (int)((
-        par.lambda *
+        par.cpm.lambda *
         (2. + 2. * (double)((*cell)[sxyp].Area() - (*cell)[sxyp].TargetArea() -
                             (*cell)[sxy].Area() + (*cell)[sxy].TargetArea()))));
   return DH_area;
@@ -641,7 +641,7 @@ int CellularPotts::Act_AmoebaeMove(PDE *PDEfield) {
     int yp = ny[xyp] + y;
     int k = sigma[x][y];
     int kp;
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
       if (xp <= 0)
@@ -665,21 +665,21 @@ int CellularPotts::Act_AmoebaeMove(PDE *PDEfield) {
     if (kp != -1) {
       // Don't even think of copying the special border state into you!
       if (k >= 0 && k != kp) {
-        if (par.cluster_connectivity == false ||
+        if (par.cpm.cluster_connectivity == false ||
             ConnectivityPreservedPCluster(x, y)) {
           /* Try to copy if sites do not belong to the same cell */
           // connectivity dissipation:
           int H_diss = 0;
           if (!ConnectivityPreservedP(x, y))
-            H_diss = par.conn_diss;
+            H_diss = par.cpm.conn_diss;
           int D_H = Act_DeltaH(x, y, xp, yp, PDEfield);
           if ((p = CopyvProb(D_H, H_diss, false)) > 0) {
             ConvertSpin(x, y, xp, yp);
             SumDH += D_H;
-            if (par.lambda_Act > 0) {
+            if (par.cpm.lambda_Act > 0) {
               // Update actin field
               if (sigma[x][y] > 0) {
-                actPixels[{x, y}] = par.max_Act;
+                actPixels[{x, y}] = par.cpm.max_Act;
                 std::unordered_set<std::array<int, 2>>::const_iterator it =
                     (alivePixels.find({x, y}));
                 if (it == alivePixels.end()) {
@@ -707,7 +707,7 @@ int CellularPotts::Act_AmoebaeMove(PDE *PDEfield) {
               getCell(k).DecrementAdhesiveArea(GetMatrixLevel(x, y));
               // getCell(kp).IncrementAdhesiveArea(1);
             }
-            if (par.lambda_matrix > 0) {
+            if (par.cpm.lambda_matrix > 0) {
               // Update matrix interaction field
               if (sigma[x][y] > 0) {
                 // matrixPixels[{x,y}]=0;
@@ -746,7 +746,7 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
     int xp2, yp2;
     xp2 = x + nx[i];
     yp2 = y + ny[i];
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
@@ -770,12 +770,12 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
         neighsite = sigma[xp2][yp2];
     }
     if (neighsite == -1) { // border
-      DH_adhesive_energy += (sxyp == 0 ? 0 : par.border_energy) -
-                            (sxy == 0 ? 0 : par.border_energy);
+      DH_adhesive_energy += (sxyp == 0 ? 0 : par.cpm.border_energy) -
+                            (sxy == 0 ? 0 : par.cpm.border_energy);
     } else {
       DH_adhesive_energy += (*cell)[sxyp].EnergyDifference((*cell)[neighsite]) -
                             (*cell)[sxy].EnergyDifference((*cell)[neighsite]);
-      if ((i <= 4) | par.extended_neighbour_border) {
+      if ((i <= 4) | par.cpm.extended_neighbour_border) {
         if (neighsite != sxy)
           xy_neighbour_changes[neighsite] -= 1;
         if (neighsite != sxyp)
@@ -788,19 +788,19 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
 
   // lambda is determined by chemical 0
   int DH_area = 0;
-  if (par.area_constraint_type == 0) {
+  if (par.cpm.area_constraint_type == 0) {
     // cerr << "[" << lambda << "]";
     if (sxyp == MEDIUM) {
       DH_area +=
-          (int)(par.lambda * (1. - 2. * (double)((*cell)[sxy].Area() -
+          (int)(par.cpm.lambda * (1. - 2. * (double)((*cell)[sxy].Area() -
                                                  (*cell)[sxy].TargetArea())));
     } else if (sxy == MEDIUM) {
-      DH_area += (int)((par.lambda *
+      DH_area += (int)((par.cpm.lambda *
                         (1. + 2. * (double)((*cell)[sxyp].Area() -
                                             (*cell)[sxyp].TargetArea()))));
     } else
       DH_area +=
-          (int)(par.lambda * (2. + 2. * (double)((*cell)[sxyp].Area() -
+          (int)(par.cpm.lambda * (2. + 2. * (double)((*cell)[sxyp].Area() -
                                                  (*cell)[sxyp].TargetArea() -
                                                  (*cell)[sxy].Area() +
                                                  (*cell)[sxy].TargetArea())));
@@ -817,20 +817,20 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
 
   /* Chemotaxis */
   int DDH = 0;
-  if (PDEfield && (par.vecadherinknockout || (sxyp == 0 || sxy == 0))) {
+  if (PDEfield && (par.cpm.vecadherinknockout || (sxyp == 0 || sxy == 0))) {
 
     // copying from (xp, yp) into (x,y)
     // If par.extensiononly == true, apply CompuCell's method, i.e.
     // only chemotactic extensions contribute to energy change
-    if (!(par.extensiononly && sxyp == 0)) {
-      DDH = (int)(par.chemotaxis * (sat(PDEfield->get_PDEvars(0, x, y)) -
+    if (!(par.cpm.extensiononly && sxyp == 0)) {
+      DDH = (int)(par.cpm.chemotaxis * (sat(PDEfield->get_PDEvars(0, x, y)) -
                                     sat(PDEfield->get_PDEvars(0, xp, yp))));
 
       DH -= DDH;
     }
   }
 
-  const double lambda2 = par.lambda2;
+  const double lambda2 = par.cpm.lambda2;
 
   /* Length constraint */
   // sp is expanding cell, s is retracting cell
@@ -865,7 +865,7 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
   /************************The Act model****************/
   // let the cell extend with
   int DH_act = 0;
-  if (par.lambda_Act) {
+  if (par.cpm.lambda_Act) {
     double Act_expanding = 1, Act_retracting = 1;
     int nxp = 0, nret = 0;
 
@@ -898,8 +898,8 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
     // If adhesion area exceeds threshold, Act model is fully functional,
     // otherwise, it starts at base*lambda_Act and for increasing adhesion areas
     // it increases linearly to lambda_Act.
-    double threshold = par.threshold;
-    double base = par.start_level;
+    double threshold = par.cpm.threshold;
+    double base = par.cpm.start_level;
     double strength;
     if ((*cell)[sxyp].sigma > 0) {
       double adhesion_fraction =
@@ -909,7 +909,7 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
       } else {
         strength = base + ((1 - base) / threshold) * adhesion_fraction;
       }
-      DH_act -= (par.lambda_Act * strength) / par.max_Act * Act_expanding;
+      DH_act -= (par.cpm.lambda_Act * strength) / par.cpm.max_Act * Act_expanding;
     }
 
     if ((*cell)[sxy].sigma > 0) {
@@ -920,7 +920,7 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
       } else {
         strength = base + ((1 - base) / threshold) * adhesion_fraction;
       }
-      DH_act += (par.lambda_Act * strength) / par.max_Act * Act_retracting;
+      DH_act += (par.cpm.lambda_Act * strength) / par.cpm.max_Act * Act_retracting;
     }
   }
   DH += DH_act;
@@ -930,8 +930,8 @@ int CellularPotts::Act_DeltaH(int x, int y, int xp, int yp, PDE *PDEfield) {
   // lambda_matrix
   int DH_matrix_interaction = 0;
   if (sxyp == MEDIUM &&
-      par.lambda_matrix) { // should be done for all retractions, I assume.
-    DH_matrix_interaction += par.lambda_matrix * (GetMatrixLevel(x, y));
+      par.cpm.lambda_matrix) { // should be done for all retractions, I assume.
+    DH_matrix_interaction += par.cpm.lambda_matrix * (GetMatrixLevel(x, y));
   }
   DH += DH_matrix_interaction;
   // std::cout << "DH_matrix: " << DH_matrix_interaction << std::endl;
@@ -997,7 +997,7 @@ int CellularPotts::CopyvProb(int DH, double stiff, bool anneal) {
     return 0;
   // if DH becomes extremely large, calculate probability on-the-fly
   if (DH + s > BOLTZMANN - 1)
-    dd = exp(-((double)(DH + s) / par.T));
+    dd = exp(-((double)(DH + s) / par.cpm.T));
   else
     dd = copyprob[DH + s];
 
@@ -1065,7 +1065,7 @@ int CellularPotts::AmoebaeMove(PDE *PDEfield, bool anneal) {
         // find the neighbouring site corresponding to this edge
         xp = nx[targetneighbour] + x;
         yp = ny[targetneighbour] + y;
-        if (par.periodic_boundaries) {
+        if (par.domain.periodic_boundaries) {
             // since we are asynchronic, we cannot just copy the borders once every MCS
             if (xp <= 0)
                 xp = sizex - 2 + xp;
@@ -1086,13 +1086,13 @@ int CellularPotts::AmoebaeMove(PDE *PDEfield, bool anneal) {
         // connectivity dissipation:
         H_diss = 0;
         if (!ConnectivityPreservedP(x, y))
-            H_diss = par.conn_diss;
+            H_diss = par.cpm.conn_diss;
 
         AdhesionDisplacements adh_disp;
         D_H = DeltaH(x, y, xp, yp, PDEfield, &adh_disp);
 
         if ((p = CopyvProb(D_H, H_diss, anneal)) > 0) {
-            if (par.adhesions_enabled) {
+            if (par.adhesions.adhesions_enabled) {
                 adhesion_mover.commit_move({xp, yp}, {x, y}, adh_disp);
                 ACT::commit_move(act_field, sigma, {xp, yp}, {x, y});
             }
@@ -1109,7 +1109,7 @@ int CellularPotts::AmoebaeMove(PDE *PDEfield, bool anneal) {
                 yn = ny[j] + y;
                 edgeadjusting = targetsite * n_nb + j - 1;
 
-                if (par.periodic_boundaries) {
+                if (par.domain.periodic_boundaries) {
                     // since we are asynchronic, we cannot just copy the borders once
                     // every MCS
                     if (xn <= 0)
@@ -1176,7 +1176,7 @@ int CellularPotts::KawasakiMove(PDE *PDEfield) {
     int k = sigma[x][y];
 
     int kp;
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
       if (xp <= 0)
@@ -1260,7 +1260,7 @@ int CellularPotts::PottsMove(PDE *PDEfield)
         int x = xy % (sizex - 2) + 1;
         int y = xy / (sizex - 2) + 1;
 
-        int new_state = (int)(RANDOM() * par.n_init_cells);
+        int new_state = (int)(RANDOM() * par.cpm.n_init_cells);
         int D_H = PottsDeltaH(x, y, new_state);
         // cerr << "D_H = " << D_H << endl;
         if (D_H < 0 || (p = CopyvProb(D_H, 0, false) > 0))
@@ -1295,7 +1295,7 @@ int CellularPotts::PottsNeighbourMove(PDE *PDEfield) {
     int yp = ny[xyp] + y;
 
     int kp;
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       // since we are asynchronic, we cannot just copy the borders once
       // every MCS
@@ -1504,7 +1504,7 @@ int **CellularPotts::SearchNeighboursMatrix() {
     for (j = 0; j < sizey - 1; j++) {
       int iplus = i + 1;
       int jplus = j + 1;
-      if (par.periodic_boundaries) {
+      if (par.domain.periodic_boundaries) {
         if (iplus <= 0) {
           iplus = sizex - 2 + iplus;
         }
@@ -1529,7 +1529,7 @@ int **CellularPotts::SearchNeighboursMatrix() {
         }
         // if extended_neighbour_border is true, also count cells touching by a
         // corner.
-        if (par.extended_neighbour_border) {
+        if (par.cpm.extended_neighbour_border) {
           if (sigma[i][j] != sigma[i + 1][j + 1]) {
             neighbours[sigma[i][j]][sigma[iplus][jplus]] += 1;
           }
@@ -1563,7 +1563,7 @@ int CellularPotts::GetNewPerimeterIfXYWereAdded(int sxyp, int x, int y) {
     xp2 = x + nx[i];
     yp2 = y + ny[i];
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       if (xp2 <= 0)
         xp2 = sizex - 2 + xp2;
@@ -1604,7 +1604,7 @@ int CellularPotts::GetNewPerimeterIfXYWereRemoved(int sxy, int x, int y) {
     int xp2, yp2;
     xp2 = x + nx[i];
     yp2 = y + ny[i];
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
 
       if (xp2 <= 0)
         xp2 = sizex - 2 + xp2;
@@ -1749,8 +1749,8 @@ void CellularPotts::ConstructInitCells(Dish &beast) {
   // set all cell areas to the mean area
   {
     for (vector<Cell>::iterator c = cell->begin(); c != cell->end(); c++) {
-      if (par.target_area >= 0) {
-        c->SetTargetArea(par.target_area);
+      if (par.cpm.target_area >= 0) {
+        c->SetTargetArea(par.cpm.target_area);
       } else {
         c->SetTargetArea(mean_area);
       }
@@ -1804,7 +1804,7 @@ void CellularPotts::MeasureCellPerimeters() {
           int xp2, yp2;
           xp2 = x + nx[i];
           yp2 = y + ny[i];
-          if (par.periodic_boundaries) {
+          if (par.domain.periodic_boundaries) {
             if (xp2 <= 0)
               xp2 = sizex - 2 + xp2;
             if (yp2 <= 0)
@@ -2308,7 +2308,7 @@ bool CellularPotts::ConnectivityPreservedPCluster(int x, int y) {
     int xncn = x + cyc_nx[i + 1];
     int yncn = y + cyc_ny[i + 1];
 
-    if (par.periodic_boundaries) {
+    if (par.domain.periodic_boundaries) {
       if (xcn <= 0)
         xcn = sizex - 2 + xcn;
       if (ycn <= 0)
@@ -2396,7 +2396,7 @@ void CellularPotts::ResetTargetLengths(void) {
   vector<Cell>::iterator c = cell->begin();
   ++c;
   for (; c != cell->end(); c++) {
-    c->SetTargetLength(par.target_length);
+    c->SetTargetLength(par.cpm.target_length);
   }
 }
 
@@ -2420,7 +2420,7 @@ void CellularPotts::GrowAndDivideCells(int growth_rate) {
     if (c->getTau() == 2) {
       c->SetTargetArea(c->TargetArea() + growth_rate);
 
-      if (c->Area() > par.target_area) {
+      if (c->Area() > par.cpm.target_area) {
         which_cells[c->Sigma()] = true;
       } else {
         which_cells[c->Sigma()] = false;
@@ -2716,9 +2716,9 @@ void CellularPotts::linePlotPos(int x, int y, Graphics *graphics) {
     a = sigma[x - 1][y];
   if (y != 0)
     b = sigma[x][y - 1];
-  if (x != par.sizex - 1)
+  if (x != par.domain.sizex - 1)
     c = sigma[x + 1][y];
-  if (y != par.sizey - 1)
+  if (y != par.domain.sizey - 1)
     d = sigma[x][y + 1];
   if (self != a)
     graphics->Line(x, y, x, y + 1, 1);
@@ -2738,8 +2738,8 @@ void CellularPotts::anneal(int steps) {
 int **CellularPotts::get_annealed_sigma(int steps) {
   int **tmp_a = sigma;
   int **tmp_b;
-  AllocateSigma(par.sizex, par.sizey);
-  std::copy(*tmp_a, (*tmp_a) + (par.sizex * par.sizey), *sigma);
+  AllocateSigma(par.domain.sizex, par.domain.sizey);
+  std::copy(*tmp_a, (*tmp_a) + (par.domain.sizex * par.domain.sizey), *sigma);
   anneal(steps);
   tmp_b = sigma;
   sigma = tmp_a;
@@ -2749,9 +2749,9 @@ int **CellularPotts::get_annealed_sigma(int steps) {
 void CellularPotts::MoveAdhesions()
 {
     std::unordered_map<PixelPos, double> myosin;
-    for (int i = 0; i < par.sizex; i++)
+    for (int i = 0; i < par.domain.sizex; i++)
     {
-        for (int j = 0; j < par.sizey; j++)
+        for (int j = 0; j < par.domain.sizey; j++)
         {
             myosin[{i, j}] = 1.0;
             // std::cout << "Polarity bias\n";
@@ -2782,7 +2782,7 @@ void CellularPotts::MoveAdhesions()
     // std::cout << "Polarity bias 4\n";
     adhesion_mover.update_myosin(myosin);
     // std::cout << "Polarity bias 5\n";
-    adhesion_mover.ContractAdhesionInCells(par.adhesion_contraction_force);
+    adhesion_mover.ContractAdhesionInCells(par.adhesions.adhesion_contraction_force);
     
     // TODO: One of these does not work properly
     adhesion_mover.remove_broken_adhesions();
@@ -2794,8 +2794,8 @@ vector<AdhesionWithEnvironment> CellularPotts::getAdhesions()
     std::vector<AdhesionWithEnvironment> output;
     std::vector<ParId> parids;
     int count(0);
-    for (int i = 0; i < par.sizex; i++)
-        for (int j = 0; j < par.sizey; j++)
+    for (int i = 0; i < par.domain.sizex; i++)
+        for (int j = 0; j < par.domain.sizey; j++)
             for (const auto &awe : adhesion_mover.index_.get_adhesions({i, j}))
             {
                 count++;
@@ -2876,7 +2876,7 @@ int CellularPotts::CounterEdge(int edge)
     int yp = ny[which_neighbour] + y;
 
     // correct for periodic boundaries of necessary
-    if (par.periodic_boundaries)
+    if (par.domain.periodic_boundaries)
     {
         // since we are asynchronic, we cannot just copy the borders once
         // every MCS
@@ -2890,7 +2890,7 @@ int CellularPotts::CounterEdge(int edge)
             yp = yp - sizey + 2;
     }
     // lattice site corresponding to other site of the edge
-    int neighbourlocation = xp - 1 + (yp - 1) * (par.sizex - 2);
+    int neighbourlocation = xp - 1 + (yp - 1) * (par.domain.sizex - 2);
 
     // find the neighbour pointing the other direction
     const int counterneighbourlist[20] = {
@@ -2948,7 +2948,7 @@ bool CellularPotts::LocalConnectedness(int x, int y, int s)
 
 void CellularPotts::setGrid(const Grid &grid)
 {
-    for (int x = 0; x < par.sizex; x++)
-        for (int y = 0; y < par.sizey; y++)
+    for (int x = 0; x < par.domain.sizex; x++)
+        for (int y = 0; y < par.domain.sizey; y++)
             sigma[x][y] = grid.get({x, y});
 }

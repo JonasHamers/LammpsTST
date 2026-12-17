@@ -26,26 +26,26 @@ public:
 
     /**
      * @brief Write the initial data file and initialize the serial simulation.
-     * @param params Authoritative domain, file, and topology-capacity settings.
+     * @param par Authoritative domain, file, and topology-capacity settings.
      * @param network Read-only initial geometry and topology.
      * @return True on success, false for output/open failure; command errors throw.
      */
-    bool initialize(const ECMParameters &params, const ECMNetworkView &network);
+    bool initialize(const SimulationParameters &par, const ECMNetworkView &network);
 
     /**
      * @brief Configure groups, harmonic coefficients, boundary freezing, and planar constraints.
-     * @param params Authoritative material mechanics and dimensionality.
+     * @param par Authoritative material mechanics and dimensionality.
      * @param types Pair/bin registry for crosslink coefficients.
      * @return No value; preserves the existing command and coefficient order.
      */
-    void configure_mechanics(const ECMParameters &params, const std::vector<CrosslinkType> &types);
+    void configure_mechanics(const SimulationParameters &par, const std::vector<CrosslinkType> &types);
 
     /**
      * @brief Enable the uniform-noise Brownian integrator on mobile beads.
-     * @param params Timestep, thermal energy, seed, and drag settings.
+     * @param par Timestep, thermal energy, seed, and drag settings.
      * @return No value; throws when the installed engine lacks the BROWNIAN package.
      */
-    void configure_brownian(const ECMParameters &params);
+    void configure_brownian(const SimulationParameters &par);
 
     /**
      * @brief Advance the simulation by the requested number of integration steps.
@@ -141,11 +141,11 @@ private:
 
     /**
      * @brief Export initial molecular data using the existing labels and ID mapping.
-     * @param params Authoritative settings.
+     * @param par Authoritative settings.
      * @param network Borrowed initial state.
      * @return True when all output succeeds, otherwise false.
      */
-    bool write_initial_data(const ECMParameters &params, const ECMNetworkView &network);
+    bool write_initial_data(const SimulationParameters &par, const ECMNetworkView &network);
 
     bool warned_slow_bond_deletion = false;  ///< Avoid repeating the same fallback notice every cycle.
     void *lmp = nullptr;  ///< Sole owned serial LAMMPS handle; never exposed to ECM or the driver.

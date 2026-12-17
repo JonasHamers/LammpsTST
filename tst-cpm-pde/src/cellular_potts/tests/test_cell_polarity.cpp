@@ -123,12 +123,12 @@ TEST_CASE("Test that exp works", "[cell polarity exp]")
 {
     CellPolarity cell_polarity(10);
     Vec2<double> polarity, result;
-    par.polarity_kernel = "exp";
-    par.polarity_kernel_exp_rate = 1.0;
+    par.cpm.polarity_kernel = "exp";
+    par.cpm.polarity_kernel_exp_rate = 1.0;
 
     SECTION("Rate = 1") {
         double rate = GENERATE(1.0, 2.0, 5.0);
-        par.polarity_kernel_exp_rate = rate;
+        par.cpm.polarity_kernel_exp_rate = rate;
         cell_polarity.add_com({0.0, 0.0});
         cell_polarity.add_com({1.0, 0.0});
         cell_polarity.add_com({1.0, 1.0});
@@ -144,7 +144,7 @@ TEST_CASE("Test that exp works", "[cell polarity exp]")
 
     SECTION("To right stays right") {
         double rate = GENERATE(1.0);
-        par.polarity_kernel_exp_rate = rate;
+        par.cpm.polarity_kernel_exp_rate = rate;
         for (int i =0; i< 10; i++){
             cell_polarity.add_com({double(i), 0.0});
         }
@@ -159,7 +159,7 @@ TEST_CASE("Test that exp works", "[cell polarity exp]")
 
     SECTION("5 times up and then 5 times right is more right than up") {
         double rate = GENERATE(5.0);
-        par.polarity_kernel_exp_rate = rate;
+        par.cpm.polarity_kernel_exp_rate = rate;
         for (int i =0; i<5; i++){
             cell_polarity.add_com({0.0, double(i)});
         }

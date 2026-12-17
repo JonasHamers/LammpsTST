@@ -63,7 +63,7 @@ TIMESTEP {
     beast->CPM->AmoebaeMove(beast->PDEfield);
 
     // cerr << "Done\n";
-    if (par.graphics && !(i % 10)) {
+    if (par.run.graphics && !(i % 10)) {
 
       int tx, ty;
       BeginScene();
@@ -76,9 +76,9 @@ TIMESTEP {
       EndScene();
     }
 
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
       char fname[200], fname_mcds[200];
-      snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+      snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
 
       BeginScene();
 
@@ -104,7 +104,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

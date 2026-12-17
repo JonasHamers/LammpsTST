@@ -45,14 +45,14 @@ using namespace std;
 INIT {
   try {
     // Define initial distribution of cells
-    CPM->GrowInCells(par.n_init_cells, par.size_init_cells, par.subfield);
+    CPM->GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, par.cpm.subfield);
     CPM->ConstructInitCells(*this);
 
     // If we have only one big cell and divide it a few times
     // we start with a nice initial clump of cells.
     //
     // The behavior can be changed in the parameter file.
-    for (int i = 0; i < par.divisions; i++) {
+    for (int i = 0; i < par.cpm.divisions; i++) {
       CPM->DivideCells();
     }
 
@@ -71,47 +71,47 @@ TIMESTEP {
     static Dish *dish = new Dish();
     static Info *info = new Info(*dish, *this);
     static Plotter plotter = Plotter(dish, this);
-    if (i >= par.relaxation) {
-      if (par.useopencl) {
+    if (i >= par.run.relaxation) {
+      if (par.pde.useopencl) {
         #ifdef CL_PDE
         PROFILE(opencl_diff,
-                dish->PDEfield->SecreteAndDiffuseCL(dish->CPM, par.pde_its);)
+                dish->PDEfield->SecreteAndDiffuseCL(dish->CPM, par.pde.pde_its);)
         #else
         std::cerr << "OpenCL is not installed!\n";
         #endif
-      } else if (i == par.relaxation) {
+      } else if (i == par.run.relaxation) {
         dish->PDEfield->InitialisePDE(dish->CPM);
         dish->PDEfield->InitialiseDiffusionCoefficients(dish->CPM);
 #ifdef CUDA_ENABLED
-        if (par.usecuda)
+        if (par.pde.usecuda)
           dish->PDEfield->InitialiseCuda();
 #endif
       } else {
-        for (int r = 0; r < par.pde_its; r++) {
-          if (!par.usecuda) {
+        for (int r = 0; r < par.pde.pde_its; r++) {
+          if (!par.pde.usecuda) {
             dish->PDEfield->ReactionDiffusion(dish->CPM);
             // dish->PDEfield->Secrete(dish->CPM);
             // dish->PDEfield->Diffuse(1);
           }
 #ifdef CUDA_ENABLED
-          if (par.usecuda)
-            dish->PDEfield->cuPDEsteps(dish->CPM, par.pde_its);
+          if (par.pde.usecuda)
+            dish->PDEfield->cuPDEsteps(dish->CPM, par.pde.pde_its);
 #endif
         }
       }
     }
     PROFILE(amoebamove, dish->CPM->AmoebaeMove(dish->PDEfield);)
 
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
       PROFILE(all_plots, plotter.Plot();)
       char title[400];
       snprintf(title, 399, "CellularPotts: %.2f hr",
                dish->PDEfield->TheTime() / 3600);
       info->Menu();
     }
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
           char fname[200], fname_mcds[200];
-          snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+          snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
           PROFILE(all_plots, plotter.Plot();)
           Write(fname);
     }
@@ -147,25 +147,25 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x,
                          int y) {
   // inside cells
   if (cpm->Sigma(x, y)) {
-    derivs[0] = par.secr_rate[0];
+    derivs[0] = par.pde.secr_rate[0];
   } else {
     // outside cells
-    derivs[0] = -par.decay_rate[0] * PDEvars[0][x][y];
+    derivs[0] = -par.pde.decay_rate[0] * PDEvars[0][x][y];
   }
   PROFILE_PRINT
 }
 
 void PDE::Secrete(CellularPotts *cpm) {
-  const double dt = par.dt;
+  const double dt = par.pde.dt;
   for (int x = 0; x < sizex; x++) {
     for (int y = 0; y < sizey; y++) {
       // inside cells
       if (cpm->Sigma(x, y)) {
-        PDEvars[0][x][y] = alt_PDEvars[0][x][y] + par.secr_rate[0] * dt;
+        PDEvars[0][x][y] = alt_PDEvars[0][x][y] + par.pde.secr_rate[0] * dt;
       } else {
         // outside cells
         PDEvars[0][x][y] = alt_PDEvars[0][x][y] -
-                           par.decay_rate[0] * dt * alt_PDEvars[0][x][y];
+                           par.pde.decay_rate[0] * dt * alt_PDEvars[0][x][y];
       }
     }
   }
@@ -192,7 +192,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

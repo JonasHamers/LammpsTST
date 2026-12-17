@@ -81,43 +81,43 @@ INIT
     {
         Grid grid;
         int wall_height =
-            par.sizey - static_cast<int>(0.1 * static_cast<double>(par.sizey));
-        if (par.n_init_cells > 1)
+            par.domain.sizey - static_cast<int>(0.1 * static_cast<double>(par.domain.sizey));
+        if (par.cpm.n_init_cells > 1)
         {
-            int x = par.sizex / 2;
+            int x = par.domain.sizex / 2;
             for (int i = 0; i < 3; i++)
             {
-                int length = 2 * std::sqrt(par.size_init_cells);
+                int length = 2 * std::sqrt(par.cpm.size_init_cells);
                 FillRectangleWithCell(grid, i + 1,
-                                      {x - par.size_init_cells / length / 2,
-                                       par.sizey - length * (i + 1) - 1},
-                                      {x + par.size_init_cells / length / 2,
-                                       par.sizey - length * (i)-1});
+                                      {x - par.cpm.size_init_cells / length / 2,
+                                       par.domain.sizey - length * (i + 1) - 1},
+                                      {x + par.cpm.size_init_cells / length / 2,
+                                       par.domain.sizey - length * (i)-1});
             }
         }
         else
         {
-            int hsq = 0.5 * (std::sqrt(par.size_init_cells) + 1.0);
-            PutCellsInRectangle(grid, par.n_init_cells, par.size_init_cells,
-                                {par.sizex / 2 - hsq, par.sizey / 2 - hsq},
-                                {par.sizex / 2 + hsq, par.sizey / 2 + hsq});
+            int hsq = 0.5 * (std::sqrt(par.cpm.size_init_cells) + 1.0);
+            PutCellsInRectangle(grid, par.cpm.n_init_cells, par.cpm.size_init_cells,
+                                {par.domain.sizex / 2 - hsq, par.domain.sizey / 2 - hsq},
+                                {par.domain.sizex / 2 + hsq, par.domain.sizey / 2 + hsq});
         }
 
         CPM->setGrid(grid);
         CPM->ConstructInitCells(*this);
 
-        for (int i = 0; i < par.divisions; i++)
+        for (int i = 0; i < par.cpm.divisions; i++)
             CPM->DivideCells(cell);
 
         CPM->InitialiseEdgeList();
 
         for (auto &c : *(CPM->getCellArray()))
         {
-            if (par.polarity_bias)
+            if (par.adhesions.polarity_bias)
             {
                 double theta = RANDOM() * 2 * 3.1415;
                 c.FixPolarity({std::cos(theta), std::sin(theta)});
-                c.SetTargetArea(par.target_area);
+                c.SetTargetArea(par.cpm.target_area);
                 c.setTau(2);
             }
             else
@@ -145,14 +145,14 @@ INIT
 // Set a fixed gradient for the whole simulation. Say VEGF?
 void PDE::InitialisePDEvars(CellularPotts *cpm, int *celltypes)
 {
-    cout << par.secr_rate[1] << ", " << par.decay_rate[1] << ", "
-         << par.diff_coeff[1] << '\n';
-    double diffusion_length = par.decay_rate[1] / par.diff_coeff[1];
+    cout << par.pde.secr_rate[1] << ", " << par.pde.decay_rate[1] << ", "
+         << par.pde.diff_coeff[1] << '\n';
+    double diffusion_length = par.pde.decay_rate[1] / par.pde.diff_coeff[1];
     cout << "Diffusion length " << diffusion_length << "\n";
     // for (int y = sizey-1; y >= 0; y--)
     for (int y = 0; y < sizey; y++)
     {
-        double value = par.secr_rate[1] *
+        double value = par.pde.secr_rate[1] *
                        std::exp(-static_cast<double>(y) * diffusion_length);
         for (int x = 0; x < sizex; x++)
         {
@@ -161,13 +161,13 @@ void PDE::InitialisePDEvars(CellularPotts *cpm, int *celltypes)
             PDEvars[0][x][y] = 0;
         }
     }
-    diffusion_length = par.decay_rate[0] / par.diff_coeff[0];
+    diffusion_length = par.pde.decay_rate[0] / par.pde.diff_coeff[0];
     cout << "Diffusion length " << diffusion_length << "\n";
     for (int x = 0; x < sizex ; x++)
     {
-        double value1 = par.secr_rate[0] *
+        double value1 = par.pde.secr_rate[0] *
                        std::exp(-static_cast<double>(x) * diffusion_length);
-        double value2 = par.secr_rate[0] *
+        double value2 = par.pde.secr_rate[0] *
                        std::exp(-static_cast<double>(sizex - 1 - x) * diffusion_length);
         for (int y = 0; y < sizey; y++)
         {
@@ -184,9 +184,9 @@ void add_bias_to_act(const std::vector<Vec2<double>> biasdirections,
     // i.e. the denominator in Figure 5.2 blz 126 thesis of Daipeng
     std::vector<double> max_length(cells.size());
     std::unordered_map<PixelPos, double> values_to_increase;
-    for (int i = 0; i < par.sizex; i++)
+    for (int i = 0; i < par.domain.sizex; i++)
     {
-        for (int j = 0; j < par.sizey; j++)
+        for (int j = 0; j < par.domain.sizey; j++)
         {
             const int spin = sigma[i][j];
             auto biasdirection = biasdirections[spin];
@@ -258,17 +258,17 @@ TIMESTEP
         static Info *info = new Info(*dish, *this);
         static Plotter plotter = Plotter(dish, this);
         CellECMInteractions interactions = dish->CPM->GetCellECMInteractions();
-        if (i == par.relaxation_time)
+        if (i == par.adhesions.relaxation_time)
         {
             // request creation of initial adhesions
             auto adh_zone = adhesion_zone(*(dish->CPM));
             interactions.change_type_in_area.change_area = adh_zone;
             interactions.change_type_in_area.num_particles =
-                par.num_initial_adhesions;
+                par.adhesions.num_initial_adhesions;
             interactions.change_type_in_area.from_type = ParticleType::free;
             interactions.change_type_in_area.to_type = ParticleType::adhesion;
         }
-        else if (i > par.relaxation_time)
+        else if (i > par.adhesions.relaxation_time)
         {
             auto adh_zone = dish->CPM->history.get_positions();
             //         auto adh_zone_to_filter =
@@ -281,7 +281,7 @@ TIMESTEP
             interactions.change_type_in_area.to_type = ParticleType::adhesion;
         }
 
-        if (par.polarity_bias and i == par.cell_polarity_history)
+        if (par.adhesions.polarity_bias and i == par.cpm.cell_polarity_history)
         {
             for (auto &c : *(dish->CPM->getCellArray()))
             {
@@ -304,7 +304,7 @@ TIMESTEP
 
         PROFILE(amoebamove, dish->CPM->AmoebaeMove(dish->PDEfield);)
 
-        if (par.adhesion_yielding)
+        if (par.adhesions.adhesion_yielding)
             dish->CPM->MoveAdhesions();
 
         if (instance->is_connected("state_out"))
@@ -367,7 +367,7 @@ TIMESTEP
             }
         }
 
-        if (par.graphics && !(i % par.storage_stride))
+        if (par.run.graphics && !(i % par.run.storage_stride))
         {
             PROFILE(all_plots, plotter.Plot();)
             char title[400];
@@ -398,7 +398,7 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x,
 
 void PDE::Secrete(CellularPotts *cpm)
 {
-    const double dt = par.dt;
+    const double dt = par.pde.dt;
     for (int x = 0; x < sizex; x++)
     {
         for (int y = 0; y < sizey; y++)
@@ -406,12 +406,12 @@ void PDE::Secrete(CellularPotts *cpm)
             // inside cells
             if (cpm->Sigma(x, y))
             {
-                PDEvars[0][x][y] += par.secr_rate[0] * dt;
+                PDEvars[0][x][y] += par.pde.secr_rate[0] * dt;
             }
             else
             {
                 // outside cells
-                PDEvars[0][x][y] -= par.decay_rate[0] * dt * PDEvars[0][x][y];
+                PDEvars[0][x][y] -= par.pde.decay_rate[0] * dt * PDEvars[0][x][y];
             }
         }
     }
@@ -449,7 +449,7 @@ int main(int argc, char *argv[])
 
     par.Write(std::cout);
 
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
 
     try
     {

@@ -55,13 +55,13 @@ void PDE::InitialiseCuda() {
   cudaMalloc((void **)&d_secr_rate, ARRAY_SIZE * sizeof(PDEFIELD_TYPE));
   cudaMalloc((void **)&d_decay_rate, ARRAY_SIZE * sizeof(PDEFIELD_TYPE));
   #ifdef PDEFIELD_DOUBLE
-  cudaMemcpy(d_secr_rate, par.secr_rate.data(),
+  cudaMemcpy(d_secr_rate, par.pde.secr_rate.data(),
              ARRAY_SIZE * sizeof(PDEFIELD_TYPE), cudaMemcpyHostToDevice);
-  cudaMemcpy(d_decay_rate, par.decay_rate.data(),
+  cudaMemcpy(d_decay_rate, par.pde.decay_rate.data(),
              ARRAY_SIZE * sizeof(PDEFIELD_TYPE), cudaMemcpyHostToDevice);
   #else
-  vector<float> float_secr_rate (par.secr_rate.begin(), par.secr_rate.end());
-  vector<float> float_decay_rate (par.decay_rate.begin(), par.decay_rate.end());
+  vector<float> float_secr_rate (par.pde.secr_rate.begin(), par.pde.secr_rate.end());
+  vector<float> float_decay_rate (par.pde.decay_rate.begin(), par.pde.decay_rate.end());
   cudaMemcpy(d_secr_rate, float_secr_rate.data(),
              ARRAY_SIZE * sizeof(PDEFIELD_TYPE), cudaMemcpyHostToDevice);
   cudaMemcpy(d_decay_rate, float_decay_rate.data(),
@@ -353,14 +353,14 @@ void PDE::cuPDEsteps(CellularPotts *cpm, int repeat) {
   errSync = cudaGetLastError();
   errAsync = cudaDeviceSynchronize();
 
-  int nr_blocks = sizex * sizey / par.threads_per_core + 1;
+  int nr_blocks = sizex * sizey / par.pde.threads_per_core + 1;
 
   for (int iteration = 0; iteration < repeat / repeat; iteration++) {
 
     // setup matrices for upperdiagonal, diagonal and lower diagonal for both
     // the horizontal and vertical direction, since these remain the same during
     // one PDE step
-    InitialiseDiagonals<<<par.number_of_cores, par.threads_per_core>>>(
+    InitialiseDiagonals<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
         sizex, sizey, 2 / dt, dx2, lowerH, upperH, diagH, lowerV, upperV, diagV,
         d_diffusioncoefficient);
     cudaDeviceSynchronize();
@@ -388,7 +388,7 @@ void PDE::cuODEstep() {
   // Do an ODE step of size dt/2
   cudaError_t errSync;
   cudaError_t errAsync;
-  ODEstepFE<<<par.number_of_cores, par.threads_per_core>>>(
+  ODEstepFE<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       dt / 2, ddt, thetime, layers, sizex, sizey, d_PDEvars, d_alt_PDEvars,
       d_sigmafield, d_secr_rate, d_decay_rate);
   cuErrorChecker(errSync, errAsync);
@@ -398,7 +398,7 @@ void PDE::cuHorizontalADIstep() {
   // Do a horizontal ADI sweep of size dt/2
   cudaError_t errSync;
   cudaError_t errAsync;
-  InitialiseHorizontalVectors<<<par.number_of_cores, par.threads_per_core>>>(
+  InitialiseHorizontalVectors<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       sizex, sizey, 2 / dt, dx2, BH, d_diffusioncoefficient, d_alt_PDEvars);
   cuErrorChecker(errSync, errAsync);
 #ifdef PDEFIELD_DOUBLE
@@ -411,10 +411,10 @@ void PDE::cuHorizontalADIstep() {
   if (statusH != CUSPARSE_STATUS_SUCCESS) {
     cout << statusH << endl;
   }
-  NewPDEfieldH0<<<par.number_of_cores, par.threads_per_core>>>(sizex, sizey, BH,
+  NewPDEfieldH0<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(sizex, sizey, BH,
                                                                d_PDEvars);
   cuErrorChecker(errSync, errAsync);
-  NewPDEfieldOthers<<<par.number_of_cores, par.threads_per_core>>>(
+  NewPDEfieldOthers<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       sizex, sizey, layers, BV, d_PDEvars, d_alt_PDEvars); //////
   cuErrorChecker(errSync, errAsync);
 }
@@ -423,7 +423,7 @@ void PDE::cuVerticalADIstep() {
   // Do a vertical ADI sweep of size dt/2
   cudaError_t errSync;
   cudaError_t errAsync;
-  InitialiseVerticalVectors<<<par.number_of_cores, par.threads_per_core>>>(
+  InitialiseVerticalVectors<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       sizex, sizey, 2 / dt, dx2, BV, d_diffusioncoefficient, d_alt_PDEvars);
   cuErrorChecker(errSync, errAsync);
 #ifdef PDEFIELD_DOUBLE
@@ -437,7 +437,7 @@ void PDE::cuVerticalADIstep() {
     cout << statusV << endl;
   }
   cudaDeviceSynchronize();
-  NewPDEfieldV0<<<par.number_of_cores, par.threads_per_core>>>(
+  NewPDEfieldV0<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       sizex, sizey, BV, d_PDEvars); //////
   errSync = cudaGetLastError();
   errAsync = cudaDeviceSynchronize();
@@ -445,7 +445,7 @@ void PDE::cuVerticalADIstep() {
     printf("Sync kernel error: %s\n", cudaGetErrorString(errSync));
   if (errAsync != cudaSuccess)
     printf("Async kernel error: %s\n", cudaGetErrorString(errAsync));
-  NewPDEfieldOthers<<<par.number_of_cores, par.threads_per_core>>>(
+  NewPDEfieldOthers<<<par.pde.number_of_cores, par.pde.threads_per_core>>>(
       sizex, sizey, layers, BV, d_PDEvars, d_alt_PDEvars); //////
   cuErrorChecker(errSync, errAsync);
 }

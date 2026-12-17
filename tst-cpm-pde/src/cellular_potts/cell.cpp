@@ -87,7 +87,7 @@ void Cell::CellBirth(Cell &mother_cell)
     tau = mother_cell.tau;
     target_length = mother_cell.target_length;
 
-    for (int ch = 0; ch < par.n_chem; ch++)
+    for (int ch = 0; ch < par.pde.n_chem; ch++)
         chem[ch] = mother_cell.chem[ch];
 
     n_copies = 0;
@@ -130,7 +130,7 @@ void Cell::ConstructorBody(int settau) {
   // Note: Constructor of Cytoplasm will be called first
   alive = true;
   colour = settau + 1; // undifferentiated
-  lambda = par.lambda;
+  lambda = par.cpm.lambda;
 
     colour_of_birth = 1;
     date_of_birth = 0;
@@ -148,7 +148,7 @@ void Cell::ConstructorBody(int settau) {
 
     if (!J)
     {
-        ReadStaticJTable(par.Jtable);
+        ReadStaticJTable(par.cpm.Jtable);
     }
 
     tau = settau;
@@ -158,7 +158,7 @@ void Cell::ConstructorBody(int settau) {
     perimeter = 0;
     target_perimeter = 0;
 
-    target_length = par.target_length;
+    target_length = par.cpm.target_length;
     border = 0;
 
     //  growth_threshold=par.dthres;
@@ -167,10 +167,10 @@ void Cell::ConstructorBody(int settau) {
     v[1] = 0.;
     n_copies = 0;
 
-  chem = new double[par.n_chem];
+  chem = new double[par.pde.n_chem];
   
-  lambda_act = par.lambda_Act;
-  cell_polarity.set_maximum_history(par.cell_polarity_history);
+  lambda_act = par.cpm.lambda_Act;
+  cell_polarity.set_maximum_history(par.cpm.cell_polarity_history);
 }
 
 /*! \brief Read a table of static Js.

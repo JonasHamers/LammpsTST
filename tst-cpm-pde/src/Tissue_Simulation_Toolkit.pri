@@ -3,7 +3,8 @@ CONFIG += console
 CONFIG -= app_bundle
 
 #CONFIG += release
-CONFIG += debug
+CONFIG -= debug
+CONFIG += release
 CONFIG += c++17
 
 # Select the graphics backend by uncommenting it.

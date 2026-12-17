@@ -95,8 +95,8 @@ public:
         n_copies = src.n_copies;
         owner = src.owner;
 
-        chem = new double[par.n_chem];
-        for (int ch = 0; ch < par.n_chem; ch++)
+        chem = new double[par.pde.n_chem];
+        for (int ch = 0; ch < par.pde.n_chem; ch++)
             chem[ch] = src.chem[ch];
 
         colour = src.colour;
@@ -140,8 +140,8 @@ public:
         amount++;
         owner = src.owner;
 
-        chem = new double[par.n_chem];
-        for (int ch = 0; ch < par.n_chem; ch++)
+        chem = new double[par.pde.n_chem];
+        for (int ch = 0; ch < par.pde.n_chem; ch++)
             chem[ch] = src.chem[ch];
 
         perimeter = src.perimeter;

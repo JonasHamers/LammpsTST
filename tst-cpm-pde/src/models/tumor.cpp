@@ -45,8 +45,8 @@ INIT {
     // Define initial distribution of cells
     // CPM->GrowInCells(1, 10, 1); // initial tumor cell
     // CPM->GrowInCells(par.n_init_cells,par.size_init_cells,par.subfield);
-    CPM->GrowInCells(par.n_init_cells, par.size_init_cells, (par.sizex / 2 - 2),
-                     par.sizey - 2, par.sizex / 2, 0);
+    CPM->GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, (par.domain.sizex / 2 - 2),
+                     par.domain.sizey - 2, par.domain.sizex / 2, 0);
     CPM->ConstructInitCells(*this);
 
     // Set the first cell to type 2
@@ -74,14 +74,14 @@ TIMESTEP {
     // to prevent cells from breaking apart
     // static double targetlength=par.target_length;
 
-    for (int r = 0; r < par.pde_its; r++) {
+    for (int r = 0; r < par.pde.pde_its; r++) {
 
       dish->PDEfield->Secrete(dish->CPM);
       dish->PDEfield->Diffuse(1);
     }
     dish->CPM->AmoebaeMove(dish->PDEfield);
 
-    if (i >= par.relaxation) {
+    if (i >= par.run.relaxation) {
 
       if (!(i % 5)) {
         dish->MeasureChemConcentrations();
@@ -89,7 +89,7 @@ TIMESTEP {
       }
     }
     // Plot
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
 
       int tx, ty;
 
@@ -102,7 +102,7 @@ TIMESTEP {
       // ClearImage();
       dish->Plot(this);
 
-      if (i >= par.relaxation)
+      if (i >= par.run.relaxation)
         dish->PDEfield->ContourPlot(this, 0, 7);
 
       char title[400];
@@ -114,17 +114,17 @@ TIMESTEP {
       info->Menu();
     }
 
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
 
       char fname[200], fname_mcds[200];
-      snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+      snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
 
       BeginScene();
 
       dish->PDEfield->Plot(this, 0);
       // ClearImage();
       dish->Plot(this);
-      if (i >= par.relaxation)
+      if (i >= par.run.relaxation)
         dish->PDEfield->ContourPlot(this, 0, 7);
 
       EndScene();
@@ -142,7 +142,7 @@ TIMESTEP {
 
 void PDE::Secrete(CellularPotts *cpm) {
 
-  const double dt = par.dt;
+  const double dt = par.pde.dt;
   int ctype;
 
   for (int x = 0; x < sizex; x++)
@@ -150,14 +150,14 @@ void PDE::Secrete(CellularPotts *cpm) {
       // inside cells
       if (ctype = cpm->Sigma(x, y)) {
 
-        PDEvars[1][x][y] -= par.decay_rate[1] * PDEvars[1][x][y] * dt;
+        PDEvars[1][x][y] -= par.pde.decay_rate[1] * PDEvars[1][x][y] * dt;
         if (cpm->getCell(ctype).getTau() != 2) {
-          PDEvars[0][x][y] += dt * (par.secr_rate[0]);
+          PDEvars[0][x][y] += dt * (par.pde.secr_rate[0]);
         }
       } else {
         // outside cells (source term)
         PDEvars[1][x][y] = 1.;
-        PDEvars[0][x][y] -= dt * (par.decay_rate[0] * PDEvars[0][x][y]);
+        PDEvars[0][x][y] -= dt * (par.pde.decay_rate[0] * PDEvars[0][x][y]);
       }
     }
 }
@@ -174,7 +174,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

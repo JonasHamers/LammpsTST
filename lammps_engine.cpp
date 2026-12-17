@@ -14,11 +14,11 @@
 
 /**
  * @brief Export initial molecular data using the existing labels and ID mapping.
- * @param params Authoritative settings.
+ * @param par Authoritative settings.
  * @param network Borrowed initial state.
  * @return True when all output succeeds, otherwise false.
  */
-bool LammpsEngine::write_initial_data(const ECMParameters &params, const ECMNetworkView &network) {
+bool LammpsEngine::write_initial_data(const SimulationParameters &par, const ECMNetworkView &network) {
     const auto &initial_bead_positions = network.initial_bead_positions;
     const auto &bead_lammps_ids = network.bead_lammps_ids;
     const auto &bead_fiber_indices = network.bead_fiber_indices;
@@ -28,52 +28,52 @@ bool LammpsEngine::write_initial_data(const ECMParameters &params, const ECMNetw
     const auto &crosslinks = network.crosslinks;
     const auto &crosslink_types = network.crosslink_types;
     // Open the configured output and emit atom/topology counts and orthogonal bounds.
-    std::ofstream out(params.data_file);
+    std::ofstream out(par.ecm.data_file);
     if (!out)
         return false;
 
     out << std::setprecision(15);
 
-    out << "LAMMPS data file: " << params.fiber_count << " fibers, "
-        << params.fiber_type_parameters.size() << " fiber types\n\n";
+    out << "LAMMPS data file: " << network.geometry.fiber_count << " fibers, "
+        << par.ecm.fiber_type_parameters.size() << " fiber types\n\n";
     out << initial_bead_positions.size() << " atoms\n";
     out << (fiber_stretching_pairs.size() + crosslinks.size()) << " bonds\n";
     out << fiber_bending_triplets.size() << " angles\n\n";
     out << "2 atom types\n";
-    out << (params.fiber_type_parameters.size() + crosslink_types.size()) << " bond types\n";
-    out << params.fiber_type_parameters.size() << " angle types\n\n";
+    out << (par.ecm.fiber_type_parameters.size() + crosslink_types.size()) << " bond types\n";
+    out << par.ecm.fiber_type_parameters.size() << " angle types\n\n";
     
-    const double extension = params.edge_extension;
+    const double extension = network.geometry.edge_extension;
     
-    out << -extension << " " << params.sizex + extension << " xlo xhi\n";
-    out << -extension << " " << params.sizey + extension << " ylo yhi\n";
+    out << -extension << " " << par.domain.sizex + extension << " xlo xhi\n";
+    out << -extension << " " << par.domain.sizey + extension << " ylo yhi\n";
 
     // Keep planar beads at z = 0; extend the z domain only in 3D.
-    if (params.sizez == 1.0)
+    if (par.domain.sizez == 1.0)
         out << "-0.5 0.5 zlo zhi\n\n";
     else
-        out << -extension << " " << params.sizez + extension << " zlo zhi\n\n";
+        out << -extension << " " << par.domain.sizez + extension << " zlo zhi\n\n";
 
     // Persist material labels so plots can distinguish every fiber type from crosslinks.
     out << "Bond Type Labels\n\n";
-    for (std::size_t i = 0; i < params.fiber_type_parameters.size(); ++i)
+    for (std::size_t i = 0; i < par.ecm.fiber_type_parameters.size(); ++i)
         out << (i + 1) << " fiber_" << (i + 1) << "\n";
     for (std::size_t i = 0; i < crosslink_types.size(); ++i) {
         const auto &type = crosslink_types[i];
-        const auto &pair = params.crosslink_parameters[type.parameter_index];
-        out << (params.fiber_type_parameters.size() + i + 1) << " cross_"
+        const auto &pair = par.ecm.crosslink_parameters[type.parameter_index];
+        out << (par.ecm.fiber_type_parameters.size() + i + 1) << " cross_"
             << (pair.material_a + 1) << "_" << (pair.material_b + 1) << "_"
             << type.rest_length_bin << "\n";
     }
     out << "\nAngle Type Labels\n\n";
-    for (std::size_t i = 0; i < params.fiber_type_parameters.size(); ++i)
+    for (std::size_t i = 0; i < par.ecm.fiber_type_parameters.size(); ++i)
         out << (i + 1) << " fiber_" << (i + 1) << "\n";
     out << "\n";
 
     // Write masses and initial molecular atom records.
     out << "Masses\n\n";
-    out << "1 " << params.mass << "\n";
-    out << "2 " << params.mass << "\n\n";
+    out << "1 " << par.ecm.bead_mass << "\n";
+    out << "2 " << par.ecm.bead_mass << "\n\n";
 
     // Convert zero-based bead/fiber IDs to positive LAMMPS IDs.
     out << "Atoms # molecular\n\n";
@@ -89,7 +89,7 @@ bool LammpsEngine::write_initial_data(const ECMParameters &params, const ECMNetw
     for (std::size_t i = 0; i < fiber_stretching_pairs.size(); ++i)
         out << bond_id++ << " " << (network.bead_fiber_type(fiber_stretching_pairs[i][0]) + 1) << " "
             << bead_lammps_ids.at(fiber_stretching_pairs[i][0]) << " " << bead_lammps_ids.at(fiber_stretching_pairs[i][1]) << "\n";
-    for (const auto &x : crosslinks) out << bond_id++ << " " << (params.fiber_type_parameters.size() + 1 + x.crosslink_type_index) << " " << bead_lammps_ids.at(x.bead_a) << " " << bead_lammps_ids.at(x.bead_b) << "\n";
+    for (const auto &x : crosslinks) out << bond_id++ << " " << (par.ecm.fiber_type_parameters.size() + 1 + x.crosslink_type_index) << " " << bead_lammps_ids.at(x.bead_a) << " " << bead_lammps_ids.at(x.bead_b) << "\n";
 
     // Each triplet uses its fiber material’s independently configured bending mechanics.
     out << "\nAngles\n\n";
@@ -116,16 +116,16 @@ void LammpsEngine::command(const std::string &command) {
 
 /**
  * @brief Write the initial data file and initialize the serial simulation.
- * @param params Authoritative domain, file, and topology-capacity settings.
+ * @param par Authoritative domain, file, and topology-capacity settings.
  * @param network Read-only initial geometry and topology.
  * @return True on success, false for output/open failure; command errors throw.
  */
-bool LammpsEngine::initialize(const ECMParameters &params, const ECMNetworkView &network) {
+bool LammpsEngine::initialize(const SimulationParameters &par, const ECMNetworkView &network) {
     const auto &bead_lammps_ids = network.bead_lammps_ids;
     const auto &bead_is_frozen = network.bead_is_frozen;
     // Persist the generated network before opening the simulation engine.
-    if (!write_initial_data(params, network)) {
-        std::fprintf(stderr, "error: cannot write %s\n", params.data_file.c_str());
+    if (!write_initial_data(par, network)) {
+        std::fprintf(stderr, "error: cannot write %s\n", par.ecm.data_file.c_str());
         return false;
     }
 
@@ -138,7 +138,7 @@ bool LammpsEngine::initialize(const ECMParameters &params, const ECMNetworkView 
         return false;
     }
 
-    const bool is_2d = params.sizez == 1.0;
+    const bool is_2d = par.domain.sizez == 1.0;
 
     try {
         // Set units, atom mapping, and dimensional boundary conditions.
@@ -149,16 +149,16 @@ bool LammpsEngine::initialize(const ECMParameters &params, const ECMNetworkView 
         command(is_2d ? "boundary f f p" : "boundary f f f");
 
         // Reserve additional bond and special-neighbor capacity before dynamic insertion.
-        const double degree = 2.0 + std::max(0, params.crosslink_max_per_bead);
+        const double degree = 2.0 + std::max(0, par.ecm.crosslink_max_per_bead);
         const int extra_special = static_cast<int>(std::min(
             bead_lammps_ids.empty() ? 0.0 : static_cast<double>(bead_lammps_ids.size() - 1),
             degree + degree * (degree - 1) + degree * (degree - 1) * (degree - 1)));
-        command("read_data " + params.data_file +
-                           " extra/bond/per/atom " + std::to_string(std::max(0, params.crosslink_max_per_bead)) +
+        command("read_data " + par.ecm.data_file +
+                           " extra/bond/per/atom " + std::to_string(std::max(0, par.ecm.crosslink_max_per_bead)) +
                            " extra/special/per/atom " + std::to_string(extra_special));
 
         std::printf("initial conditions verified: %g beads in %s (%ld frozen boundary beads)\n",
-                    lammps_get_natoms(lmp), params.data_file.c_str(), frozen);
+                    lammps_get_natoms(lmp), par.ecm.data_file.c_str(), frozen);
     } catch (...) {
 
         // Release partial setup because construction failure bypasses the destructor.
@@ -179,12 +179,12 @@ LammpsEngine::~LammpsEngine() {
 
 /**
  * @brief Configure groups, harmonic coefficients, boundary freezing, and planar constraints.
- * @param params Authoritative material mechanics and dimensionality.
+ * @param par Authoritative material mechanics and dimensionality.
  * @param types Pair/bin registry for crosslink coefficients.
  * @return No value; preserves the existing command and coefficient order.
  */
-void LammpsEngine::configure_mechanics(const ECMParameters &params, const std::vector<CrosslinkType> &types) {
-    const bool is_2d = params.sizez == 1;
+void LammpsEngine::configure_mechanics(const SimulationParameters &par, const std::vector<CrosslinkType> &types) {
+    const bool is_2d = par.domain.sizez == 1;
     command("log fibers.log");
     command("group mobile type 2");
     command("group boundary_beads type 1");
@@ -193,8 +193,8 @@ void LammpsEngine::configure_mechanics(const ECMParameters &params, const std::v
     // Read fiber mechanics from the authoritative material records.
     command("bond_style harmonic");
     command("angle_style harmonic");
-    for (std::size_t i = 0; i < params.fiber_type_parameters.size(); ++i) {
-        const auto &fiber = params.fiber_type_parameters[i];
+    for (std::size_t i = 0; i < par.ecm.fiber_type_parameters.size(); ++i) {
+        const auto &fiber = par.ecm.fiber_type_parameters[i];
         command("bond_coeff " + std::to_string(i + 1) + " " +
             std::to_string(0.5 * fiber.stretching_stiffness) + " " +
             std::to_string(fiber.stretching_rest_length));
@@ -206,8 +206,8 @@ void LammpsEngine::configure_mechanics(const ECMParameters &params, const std::v
     // Registry entries reference pair/bin identities; coefficients are calculated on demand.
     for (std::size_t i = 0; i < types.size(); ++i) {
         const auto &type = types[i];
-        const auto &pair = params.crosslink_parameters[type.parameter_index];
-        const auto lammpsType = params.fiber_type_parameters.size() + i + 1;
+        const auto &pair = par.ecm.crosslink_parameters[type.parameter_index];
+        const auto lammpsType = par.ecm.fiber_type_parameters.size() + i + 1;
         command("bond_coeff " + std::to_string(lammpsType) + " " +
             std::to_string(0.5 * pair.stiffness) + " " +
             std::to_string(crosslink_rest_length(pair, type.rest_length_bin)));
@@ -221,17 +221,17 @@ void LammpsEngine::configure_mechanics(const ECMParameters &params, const std::v
 
 /**
  * @brief Enable the uniform-noise Brownian integrator on mobile beads.
- * @param params Timestep, thermal energy, seed, and drag settings.
+ * @param par Timestep, thermal energy, seed, and drag settings.
  * @return No value; throws when the installed engine lacks the BROWNIAN package.
  */
-void LammpsEngine::configure_brownian(const ECMParameters &params) {
+void LammpsEngine::configure_brownian(const SimulationParameters &par) {
     if (!lammps_has_style(lmp, "fix", "brownian"))
         throw std::runtime_error("LAMMPS must be built with the BROWNIAN package");
-    command("timestep " + std::to_string(params.md_timestep));
+    command("timestep " + std::to_string(par.ecm.md_timestep));
     command(
-        "fix integrate mobile brownian " + std::to_string(params.md_thermal_energy) + " " +
-        std::to_string(params.seed) + " gamma_t " +
-        std::to_string(params.md_drag_coefficient) + " rng uniform");
+        "fix integrate mobile brownian " + std::to_string(par.ecm.md_thermal_energy) + " " +
+        std::to_string(par.ecm.seed) + " gamma_t " +
+        std::to_string(par.ecm.md_drag_coefficient) + " rng uniform");
 }
 
 /**

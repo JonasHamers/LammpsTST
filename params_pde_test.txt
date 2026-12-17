@@ -1,5 +1,4 @@
 # Geometry and mechanics for the 2D Brownian Gaussian-field test.
-# Optional explicit configuration; the runner now defaults to params.txt.
 # Values use LAMMPS LJ units.
 # Generate straight fibers; sizez = 1 selects a planar network.
 # Each fiberN block defines one material; indices start at 1 without gaps.

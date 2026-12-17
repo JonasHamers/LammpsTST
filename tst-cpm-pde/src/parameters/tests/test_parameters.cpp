@@ -20,12 +20,12 @@ TEST_CASE( "Test default construction", "[parameters]" ) {
     Parameter par;
 
     // Not testing everything, just one of each supported type
-    REQUIRE(par.store);                     // bool
-    REQUIRE(par.sizex == 200);              // int
-    REQUIRE(par.dt == 2.0);                 // double
-    REQUIRE(par.datadir == "data_film");    // std::string
-    REQUIRE(par.diff_coeff.size() == 1u);   // std::vector<double>
-    REQUIRE(par.diff_coeff == std::vector<double>{1e-13});
+    REQUIRE(par.run.store);                     // bool
+    REQUIRE(par.domain.sizex == 200);              // int
+    REQUIRE(par.pde.dt == 2.0);                 // double
+    REQUIRE(par.run.datadir == "data_film");    // std::string
+    REQUIRE(par.pde.diff_coeff.size() == 1u);   // std::vector<double>
+    REQUIRE(par.pde.diff_coeff == std::vector<double>{1e-13});
 }
 
 
@@ -76,16 +76,16 @@ TEST_CASE( "Test loading parameters from file", "[parameters]" ) {
     par.Read(file);
 
     // Check values read from file
-    REQUIRE_FALSE(par.store);
-    REQUIRE(par.graphics);
-    REQUIRE(par.sizex == 100);
-    REQUIRE(par.sizey == 123);
-    REQUIRE(par.dt == 2.5);
-    REQUIRE(par.datadir == "data_pictures");
-    REQUIRE(par.diff_coeff == std::vector<double>{1e-13, 1.0, 3.0, 2e-7, 17.8});
+    REQUIRE_FALSE(par.run.store);
+    REQUIRE(par.run.graphics);
+    REQUIRE(par.domain.sizex == 100);
+    REQUIRE(par.domain.sizey == 123);
+    REQUIRE(par.pde.dt == 2.5);
+    REQUIRE(par.run.datadir == "data_pictures");
+    REQUIRE(par.pde.diff_coeff == std::vector<double>{1e-13, 1.0, 3.0, 2e-7, 17.8});
 
     // Check that others are still the default
-    REQUIRE(par.storage_stride == 10);
+    REQUIRE(par.run.storage_stride == 10);
 
     // Clean up the file
     int err = remove(file.c_str());
@@ -98,17 +98,17 @@ TEST_CASE( "Test validating parameter constraints", "[parameters]" ) {
 
     REQUIRE_NOTHROW(par.Validate());
 
-    par.n_chem = 2;
+    par.pde.n_chem = 2;
     REQUIRE_THROWS_AS(par.Validate(), std::invalid_argument);
-    par.diff_coeff = {1.0, 2.0};
+    par.pde.diff_coeff = {1.0, 2.0};
     REQUIRE_THROWS_AS(par.Validate(), std::invalid_argument);
-    par.decay_rate = {1.0, 2.0};
+    par.pde.decay_rate = {1.0, 2.0};
     REQUIRE_THROWS_AS(par.Validate(), std::invalid_argument);
-    par.secr_rate = {1.0, 2.0};
-    par.chem_type = {0.0, 1.0};
-    par.init_conc = {0.0, 0.0};
-    par.cont_color = {0.0, 0.0};
-    par.grad_color = {0.0, 0.0};
+    par.pde.secr_rate = {1.0, 2.0};
+    par.pde.chem_type = {0.0, 1.0};
+    par.pde.init_conc = {0.0, 0.0};
+    par.run.cont_color = {0.0, 0.0};
+    par.run.grad_color = {0.0, 0.0};
     REQUIRE_NOTHROW(par.Validate());
 }
 
@@ -119,7 +119,7 @@ TEST_CASE( "Test saving parameters to a stream", "[parameters]" ) {
 
     // check that all digits are saved
     // this is brittle, but it rounds the right way it seems
-    par.dt = 2.1234567890123;
+    par.pde.dt = 2.1234567890123;
 
     par.Write(oss);
     std::string output = oss.str();
@@ -137,18 +137,18 @@ TEST_CASE( "Test saving parameters to a stream", "[parameters]" ) {
 
 TEST_CASE( "Test save-and-load roundtrip", "[parameters]" ) {
     Parameter par;
-    par.store = false;
-    par.dt = 3.141592653589793;
-    par.datadir = "data_pictures";
-    par.n_chem = 3;
-    par.diff_coeff = {0.125, 7.0, -3.0};
-    par.decay_rate = {10.0, 100.5, 1000.0};
-    par.secr_rate = {1, 2, 3.25};
-    par.chem_type = {0, 1, 2};
-    par.init_conc = {0, 0, 0};
-    par.cont_color = {0, 0, 0};
-    par.grad_color = {0, 0, 0};
-    par.J_pol = 13;     // unlucky number to ensure we find any bugs
+    par.run.store = false;
+    par.pde.dt = 3.141592653589793;
+    par.run.datadir = "data_pictures";
+    par.pde.n_chem = 3;
+    par.pde.diff_coeff = {0.125, 7.0, -3.0};
+    par.pde.decay_rate = {10.0, 100.5, 1000.0};
+    par.pde.secr_rate = {1, 2, 3.25};
+    par.pde.chem_type = {0, 1, 2};
+    par.pde.init_conc = {0, 0, 0};
+    par.run.cont_color = {0, 0, 0};
+    par.run.grad_color = {0, 0, 0};
+    par.cpm.J_pol = 13;     // unlucky number to ensure we find any bugs
 
     std::ostringstream oss;
     par.Write(oss);
@@ -158,19 +158,14 @@ TEST_CASE( "Test save-and-load roundtrip", "[parameters]" ) {
     Parameter par2;
     par2.Read(file);
 
-#define CATCH_SECTION SECTION
-#undef SECTION
-
-#define SECTION(TEXT)
-#define PARAMETER(TYPE, NAME, DEFAULT, DESC) REQUIRE(par.NAME == par2.NAME);
-#define CONSTRAINT(EXPR, MESSAGE)
-#include "parameters.hpp"
-#undef CONSTRAINT
-#undef PARAMETER
-#undef SECTION
-
-#define SECTION CATCH_SECTION
-#undef CATCH_SECTION
+#define CHECK_PARAMETER(GROUP, TYPE, NAME, DEFAULT, DESC) \
+    REQUIRE(par.GROUP.NAME == par2.GROUP.NAME);
+    DOMAIN_PARAMETERS(CHECK_PARAMETER)
+    RUN_PARAMETERS(CHECK_PARAMETER)
+    CPM_PARAMETERS(CHECK_PARAMETER)
+    PDE_PARAMETERS(CHECK_PARAMETER)
+    ADHESION_PARAMETERS(CHECK_PARAMETER)
+#undef CHECK_PARAMETER
 
     int err = remove(file.c_str());
     REQUIRE(err == 0);

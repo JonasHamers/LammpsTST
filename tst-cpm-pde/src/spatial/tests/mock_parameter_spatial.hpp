@@ -1,10 +1,6 @@
 #pragma once
 
-class MockParameter {
-    public:
-        int sizex;
-        int sizey;
-        bool periodic_boundaries;
-};
+#include "simulation_parameters.hpp"
 
+using MockParameter = SimulationParameters;
 using Parameter = MockParameter;

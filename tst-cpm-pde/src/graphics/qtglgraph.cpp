@@ -320,7 +320,7 @@ void QtGLGraphics::Line(float x1, float y1, float x2, float y2, int color) {
 void QtGLGraphics::ReadColorTable() {
   extern Parameter par;
   FILE *fpc;
-    std::string colortable_path = par.ResolveInputPath(par.colortable);
+    std::string colortable_path = par.ResolveInputPath(par.run.colortable);
   if ((fpc = fopen(colortable_path.c_str(), "r")) == NULL) {
     char *message = new char[2000];
     if (message == 0) {
@@ -359,7 +359,7 @@ void QtGLGraphics::Resize(int w, int h) {
     mag = (double)w / (double)init_size_x;
   }
 
-  int size = par.sizex * par.sizey;
+  int size = par.domain.sizex * par.domain.sizey;
   if (rects != 0) {
     delete[] rects;
     delete[] rect_cols;
@@ -375,8 +375,8 @@ void QtGLGraphics::Resize(int w, int h) {
   line_cols = new color[size * 8];
   points = new point[size * 10];
   point_cols = new color[size * 10];
-  uniform_size[0] = par.sizex;
-  uniform_size[1] = par.sizey;
+  uniform_size[0] = par.domain.sizex;
+  uniform_size[1] = par.domain.sizey;
   uniform_size[2] = 1;
 
   window_size[0] = init_size_x * mag;
@@ -393,7 +393,7 @@ void QtGLGraphics::TimeStepWrap(void) {
   TimeStep();
   if (!paused)
     t++;
-  if (t == par.mcs) {
+  if (t == par.run.mcs) {
     exit(0);
   }
 }

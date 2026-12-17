@@ -8,19 +8,20 @@
 #include <ostream>
 #include <string>
 #include <vector>
+#include "simulation_parameters.hpp"
 
 /** Collection of all TST parameters
  *
  * The individual parameters are public member variables of this class.
  * See src/parameters/parameters.hpp for the definitions.
  */
-class Parameter {
+class Parameter : public SimulationParameters {
 public:
   /** Create a Parameter object
    *
    * All parameters will be initialised to their defaults.
    */
-  Parameter();
+  Parameter() = default;
 
   /** Read parameters from a text file
    *
@@ -40,23 +41,6 @@ public:
    * @param stream Stream to write to, e.g. std::cout or a std::ofstream.
    */
   void Write(std::ostream &stream) const;
-
-  /** Validate parameters
-   *
-   * This evaluates the constraints and throws std::invalid_argument if
-   * any of them are not met.
-   */
-  void Validate() const;
-
-  // Generate member variables
-
-#define SECTION(TEXT)
-#define PARAMETER(TYPE, NAME, DEFAULT, DESC) TYPE NAME;
-#define CONSTRAINT(EXPR, MESSAGE)
-#include "parameters.hpp"
-#undef CONSTRAINT
-#undef PARAMETER
-#undef SECTION
 
 private:
   /** Write a single parameter to a stream

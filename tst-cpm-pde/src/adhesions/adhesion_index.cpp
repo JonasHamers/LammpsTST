@@ -149,7 +149,7 @@ void AdhesionIndex::rebuild(ECMBoundaryState const& ecm_boundary, int thetime) {
 
         if (particle.type == ParticleType::adhesion) {
             double myosin = adh_par_myosin.count(pid) ? adh_par_myosin[pid] : 0.1;
-            double size = adh_par_size.count(pid) ? adh_par_size[pid] : par.adhesion_integrin_N0;
+            double size = adh_par_size.count(pid) ? adh_par_size[pid] : par.adhesions.adhesion_integrin_N0;
             ParPos pos = adh_par_pos.count(pid) ? adh_par_pos[pid] : particle.pos;
             int creation_time = adh_par_creation_time.count(pid) ? adh_par_creation_time[pid] : thetime;
             PixelPos containing_pixel(floor(pos.x), floor(pos.y));
@@ -267,16 +267,16 @@ void AdhesionIndex::setting_force_on_adhesions(std::vector<ParPos> midpoints, in
 
 void AdhesionIndex::setting_size_on_adhesions() {
     NS::Parameter nspar(
-        par.ns_Nt,
-        par.ns_phi_s,
-        par.ns_phi_c,
-        par.ns_d0,
-        par.ns_gamma,
-        par.ns_dt,
-        par.ns_T,
-        par.adhesion_integrin_N0,
-        par.ns_f_star,
-        par.d_FA);
+        par.adhesions.ns_Nt,
+        par.adhesions.ns_phi_s,
+        par.adhesions.ns_phi_c,
+        par.adhesions.ns_d0,
+        par.adhesions.ns_gamma,
+        par.adhesions.ns_dt,
+        par.adhesions.ns_T,
+        par.adhesions.adhesion_integrin_N0,
+        par.adhesions.ns_f_star,
+        par.adhesions.d_FA);
     for (auto& pos_adhesions : adhesions_by_pixel_) {
         for (auto& awe : pos_adhesions.second) {
             awe.size = NS::integrate(awe.tension, awe.size, 1.0, nspar);
@@ -285,18 +285,18 @@ void AdhesionIndex::setting_size_on_adhesions() {
 }
 void AdhesionIndex::setting_size_on_adhesions(const ACT::ActField &act_field, int** sigma) {
     NS::Parameter nspar(
-        par.ns_Nt,
-        par.ns_phi_s,
-        par.ns_phi_c,
-        par.ns_d0,
-        par.ns_gamma,
-        par.ns_dt,
-        par.ns_T,
-        par.adhesion_integrin_N0,
-        par.ns_f_star,
-        par.d_FA);
+        par.adhesions.ns_Nt,
+        par.adhesions.ns_phi_s,
+        par.adhesions.ns_phi_c,
+        par.adhesions.ns_d0,
+        par.adhesions.ns_gamma,
+        par.adhesions.ns_dt,
+        par.adhesions.ns_T,
+        par.adhesions.adhesion_integrin_N0,
+        par.adhesions.ns_f_star,
+        par.adhesions.d_FA);
     for (auto& pos_adhesions : adhesions_by_pixel_) {
-        double act_level = ACT::GeoMetricMean(act_field, sigma, pos_adhesions.first) / par.max_Act;
+        double act_level = ACT::GeoMetricMean(act_field, sigma, pos_adhesions.first) / par.cpm.max_Act;
         for (auto& awe : pos_adhesions.second) {
             awe.size = NS::integrate(awe.tension, awe.size, act_level, nspar);
         }

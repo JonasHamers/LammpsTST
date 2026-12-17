@@ -6,15 +6,15 @@ extern Parameter par;
 
 Grid::Grid() {
   auto boundary_type = BoundaryType::periodic;
-  if (!par.periodic_boundaries)
+  if (!par.domain.periodic_boundaries)
     boundary_type = BoundaryType::wall;
 
-  spinfield_.initialise(par.sizex, par.sizey, 1, boundary_type);
+  spinfield_.initialise(par.domain.sizex, par.domain.sizey, 1, boundary_type);
 }
 
 void Grid::resize(int sizex, int sizey) {
   auto boundary_type = BoundaryType::periodic;
-  if (!par.periodic_boundaries)
+  if (!par.domain.periodic_boundaries)
     boundary_type = BoundaryType::wall;
   spinfield_.initialise(sizex, sizey, 1, boundary_type);
 }

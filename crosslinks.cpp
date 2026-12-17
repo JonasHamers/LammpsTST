@@ -170,18 +170,18 @@ std::vector<Crosslink> CrosslinkDensityDistributor::select_bonds(
 
 /**
  * @brief Adapt the network membership to the existing weighted initial sampler.
- * @param params Authoritative settings.
+ * @param par Authoritative settings.
  * @param network Borrowed initial geometry and topology.
  * @return Requested initial crosslinks without changing the network.
  */
 std::vector<Crosslink> CrosslinkModel::select_initial_crosslinks(
-    const ECMParameters &params, const ECMNetworkView &network) const {
+    const SimulationParameters &par, const ECMNetworkView &network) const {
     std::vector<int> materials;
     materials.reserve(network.bead_lammps_ids.size());
     for (std::size_t bead = 0; bead < network.bead_lammps_ids.size(); ++bead)
         materials.push_back(network.bead_fiber_type(static_cast<int>(bead)));
-    CrosslinkDensityDistributor distributor(params.crosslink_parameters, network.crosslink_types,
-                                            params.crosslink_max_per_bead, params.seed);
+    CrosslinkDensityDistributor distributor(par.ecm.crosslink_parameters, network.crosslink_types,
+                                            par.ecm.crosslink_max_per_bead, par.ecm.seed);
     return distributor.select_bonds(network.initial_bead_positions, materials);
 }
 
@@ -190,7 +190,7 @@ std::vector<Crosslink> CrosslinkModel::select_initial_crosslinks(
  * @param concentrations Finite nonnegative values indexed [x][y] over the extended unit-cell grid.
  * @param mdTimePerCycle MD duration represented by one coupling cycle.
  * @return Accepted crosslinks in the original sampling order; no network modifications.
- * @param params Authoritative settings.
+ * @param par Authoritative settings.
  * @param network Borrowed network records.
  * @param read_positions Callback supplying current positions after validation.
  * @note Invalid fields throw before sampling or reading positions.
@@ -198,18 +198,18 @@ std::vector<Crosslink> CrosslinkModel::select_initial_crosslinks(
 std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
     const ConcentrationSampler2D &concentrations,
     double mdTimePerCycle,
-    const ECMParameters &params,
+    const SimulationParameters &par,
     const ECMNetworkView &network,
     const PositionReader &read_positions) {
 
-    if (params.sizez != 1 ||
-        params.sizex_extended <= 0 ||
-        params.sizey_extended <= 0 ||
+    if (par.domain.sizez != 1 ||
+        network.geometry.sizex_extended <= 0 ||
+        network.geometry.sizey_extended <= 0 ||
         !concentrations) {
         throw std::invalid_argument("A valid 2D concentration sampler is required");
     }
 
-    const int extension = static_cast<int>(params.edge_extension);
+    const int extension = static_cast<int>(network.geometry.edge_extension);
 
     // The common sampler supplies extended-array indices. Convert them to
     // physical grid coordinates before asking the caller for a concentration.
@@ -222,7 +222,7 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
         return value;
     };
 
-    return sample_pde_crosslinks(sample, mdTimePerCycle, params, network, read_positions);
+    return sample_pde_crosslinks(sample, mdTimePerCycle, par, network, read_positions);
 }
 
 /**
@@ -230,27 +230,27 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
  * @param concentrations Finite nonnegative values indexed [x][y][z] over the extended unit-cell grid.
  * @param mdTimePerCycle MD duration represented by one coupling cycle.
  * @return Accepted crosslinks in the original sampling order; no network modifications.
- * @param params Authoritative settings.
+ * @param par Authoritative settings.
  * @param network Borrowed network records.
  * @param read_positions Callback supplying current positions after validation.
  * @note Requires volumetric geometry; invalid fields throw before sampling.
  */
 std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
     const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle,
-    const ECMParameters &params, const ECMNetworkView &network, const PositionReader &read_positions) {
+    const SimulationParameters &par, const ECMNetworkView &network, const PositionReader &read_positions) {
 
     // Check volumetric geometry and all three field extents.
-    if (params.sizez <= 1 || params.sizex_extended <= 0 || params.sizey_extended <= 0 || params.sizez_extended <= 0 || concentrations.size() != static_cast<std::size_t>(params.sizex_extended)) {
+    if (par.domain.sizez <= 1 || network.geometry.sizex_extended <= 0 || network.geometry.sizey_extended <= 0 || network.geometry.sizez_extended <= 0 || concentrations.size() != static_cast<std::size_t>(network.geometry.sizex_extended)) {
         throw std::invalid_argument("3D PDE field must match the volumetric extended box dimensions");
     }
 
     // Validate each plane, column, and concentration before sampling.
     for (const auto &plane : concentrations) {
-        if (plane.size() != static_cast<std::size_t>(params.sizey_extended)) {
+        if (plane.size() != static_cast<std::size_t>(network.geometry.sizey_extended)) {
             throw std::invalid_argument("3D PDE field must have shape [sizex_extended][sizey_extended][sizez_extended]");
         }
         for (const auto &column : plane) {
-            if (column.size() != static_cast<std::size_t>(params.sizez_extended)) {
+            if (column.size() != static_cast<std::size_t>(network.geometry.sizez_extended)) {
                 throw std::invalid_argument("3D PDE field must have shape [sizex_extended][sizey_extended][sizez_extended]");
             }
             for (double value : column) {
@@ -261,13 +261,13 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
         }
     }
 
-    return sample_pde_crosslinks([&](int x, int y, int z) { return concentrations[x][y][z]; }, mdTimePerCycle, params, network, read_positions);
+    return sample_pde_crosslinks([&](int x, int y, int z) { return concentrations[x][y][z]; }, mdTimePerCycle, par, network, read_positions);
 }
 
 std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
     const ConcentrationSampler2D &concentrations,
     double mdTimePerCycle,
-    const ECMParameters &params,
+    const SimulationParameters &par,
     const ECMNetworkView &network,
     const PositionReader &read_positions) {
     
@@ -275,9 +275,9 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         throw std::invalid_argument("MD time per cycle must be finite and nonnegative");
     }
     
-    if (params.sizez != 1 ||
-           params.sizex_extended <= 0 ||
-           params.sizey_extended <= 0 ||
+    if (par.domain.sizez != 1 ||
+           network.geometry.sizex_extended <= 0 ||
+           network.geometry.sizey_extended <= 0 ||
            !concentrations) {
            throw std::invalid_argument("A valid 2D concentration sampler is required");
     }
@@ -301,11 +301,11 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         const double midpoint_x = pos_a.x / 2.0 + pos_b.x / 2.0;
         const double midpoint_y = pos_a.y / 2.0 + pos_b.y / 2.0;
 
-        const double field_x = midpoint_x + params.edge_extension;
-        const double field_y = midpoint_y + params.edge_extension;
+        const double field_x = midpoint_x + network.geometry.edge_extension;
+        const double field_y = midpoint_y + network.geometry.edge_extension;
 
-        if (field_x < 0.0 || field_x >= params.sizex_extended ||
-            field_y < 0.0 || field_y >= params.sizey_extended) {
+        if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
+            field_y < 0.0 || field_y >= network.geometry.sizey_extended) {
             continue;
         }
 
@@ -322,7 +322,7 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         }
         
         const CrosslinkType &type = network.crosslink_types.at(crosslink.crosslink_type_index);
-        const CrosslinkParameters &pair = params.crosslink_parameters.at(type.parameter_index);
+        const CrosslinkParameters &pair = par.ecm.crosslink_parameters.at(type.parameter_index);
         const double r0 = crosslink_rest_length(pair, type.rest_length_bin);
         
         const double Xmin = 0.0;
@@ -353,7 +353,7 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
 std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
     const std::vector<std::vector<std::vector<double>>> &concentrations,
     double mdTimePerCycle,
-    const ECMParameters &params,
+    const SimulationParameters &par,
     const ECMNetworkView &network,
     const PositionReader &read_positions) {
     
@@ -361,21 +361,21 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         throw std::invalid_argument("MD time per cycle must be finite and nonnegative");
     }
     
-    if (params.sizez <= 1 ||
-        params.sizex_extended <= 0 ||
-        params.sizey_extended <= 0 ||
-        params.sizez_extended <= 0 ||
-        concentrations.size() != static_cast<std::size_t>(params.sizex_extended)) {
+    if (par.domain.sizez <= 1 ||
+        network.geometry.sizex_extended <= 0 ||
+        network.geometry.sizey_extended <= 0 ||
+        network.geometry.sizez_extended <= 0 ||
+        concentrations.size() != static_cast<std::size_t>(network.geometry.sizex_extended)) {
         throw std::invalid_argument("3D PDE field must match the volumetric extended box dimensions");
     }
 
     for (const auto &plane : concentrations) {
-        if (plane.size() != static_cast<std::size_t>(params.sizey_extended)) {
+        if (plane.size() != static_cast<std::size_t>(network.geometry.sizey_extended)) {
             throw std::invalid_argument("3D PDE field must match the extended box dimensions");
         }
 
         for (const auto &column : plane) {
-            if (column.size() != static_cast<std::size_t>(params.sizez_extended)) {
+            if (column.size() != static_cast<std::size_t>(network.geometry.sizez_extended)) {
                 throw std::invalid_argument("3D PDE field must match the extended box dimensions");
             }
 
@@ -407,13 +407,13 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         const double midpoint_y = pos_a.y / 2.0 + pos_b.y / 2.0;
         const double midpoint_z = pos_a.z / 2.0 + pos_b.z / 2.0;
 
-        const double field_x = midpoint_x + params.edge_extension;
-        const double field_y = midpoint_y + params.edge_extension;
-        const double field_z = midpoint_z + params.edge_extension;
+        const double field_x = midpoint_x + network.geometry.edge_extension;
+        const double field_y = midpoint_y + network.geometry.edge_extension;
+        const double field_z = midpoint_z + network.geometry.edge_extension;
 
-        if (field_x < 0.0 || field_x >= params.sizex_extended ||
-            field_y < 0.0 || field_y >= params.sizey_extended ||
-            field_z < 0.0 || field_z >= params.sizez_extended) {
+        if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
+            field_y < 0.0 || field_y >= network.geometry.sizey_extended ||
+            field_z < 0.0 || field_z >= network.geometry.sizez_extended) {
             continue;
         }
 
@@ -429,7 +429,7 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         const double mmp = concentrations[x][y][z];
         
         const CrosslinkType &type = network.crosslink_types.at(crosslink.crosslink_type_index);
-        const CrosslinkParameters &pair = params.crosslink_parameters.at(type.parameter_index);
+        const CrosslinkParameters &pair = par.ecm.crosslink_parameters.at(type.parameter_index);
         const double r0 = crosslink_rest_length(pair, type.rest_length_bin);
         
         const double Xmin = 0.0;
@@ -461,7 +461,7 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
  * @brief Select live nearby bead pairs without modifying engine or network topology.
  * @param concentration Validated unit-cell LOX accessor taking integer x, y, z indices.
  * @param mdTimePerCycle Elapsed MD time for acceptance probabilities.
- * @param params Authoritative physical settings and global formation rate.
+ * @param par Authoritative physical settings and global formation rate.
  * @param network Borrowed network topology and membership.
  * @param read_positions Callback supplying a paused snapshot in C++ bead order.
  * @return Accepted crosslinks in the original sampling order; no network modifications.
@@ -470,18 +470,18 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
  */
 std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
     const std::function<double(int, int, int)> &concentration, double mdTimePerCycle,
-    const ECMParameters &params, const ECMNetworkView &network, const PositionReader &read_positions) {
-    const double kappaLinking = params.crosslink_formation_rate_constant;
+    const SimulationParameters &par, const ECMNetworkView &network, const PositionReader &read_positions) {
+    const double kappaLinking = par.ecm.crosslink_formation_rate_constant;
     const auto &bead_lammps_ids = network.bead_lammps_ids;
     const auto &fiber_stretching_pairs = network.fiber_stretching_pairs;
     const auto &crosslinks = network.crosslinks;
     const auto &crosslink_types = network.crosslink_types;
     // Prepare the distance cutoff and check time/rate/bin-index ranges.
     double radius = 0.0;
-    for (const auto &pair : params.crosslink_parameters) radius = std::max(radius, pair.max_distance);
-    if (params.crosslink_parameters.empty()) return {};
-    const bool planar = params.sizez == 1;
-    const int largestDimension = std::max({params.sizex_extended, params.sizey_extended, params.sizez_extended});
+    for (const auto &pair : par.ecm.crosslink_parameters) radius = std::max(radius, pair.max_distance);
+    if (par.ecm.crosslink_parameters.empty()) return {};
+    const bool planar = par.domain.sizez == 1;
+    const int largestDimension = std::max({network.geometry.sizex_extended, network.geometry.sizey_extended, network.geometry.sizez_extended});
 
     if (!std::isfinite(mdTimePerCycle) || mdTimePerCycle < 0.0 ||
         !std::isfinite(kappaLinking) || kappaLinking < 0.0 ||
@@ -491,7 +491,7 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
         throw std::invalid_argument("Invalid PDE crosslink time, rate, or cutoff");
     }
 
-    if (mdTimePerCycle == 0.0 || kappaLinking == 0.0 || params.crosslink_max_per_bead <= 0 || bead_lammps_ids.size() < 2) return {};
+    if (mdTimePerCycle == 0.0 || kappaLinking == 0.0 || par.ecm.crosslink_max_per_bead <= 0 || bead_lammps_ids.size() < 2) return {};
     if (bead_lammps_ids.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::runtime_error("Too many beads for PDE sampling");
 
@@ -533,13 +533,13 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
             throw std::runtime_error("Nonfinite live bead position");
         }
 
-        const double field_x = local.x + params.edge_extension;
-        const double field_y = local.y + params.edge_extension;
-        const double field_z = planar ? 0.0 : local.z + params.edge_extension;
+        const double field_x = local.x + network.geometry.edge_extension;
+        const double field_y = local.y + network.geometry.edge_extension;
+        const double field_z = planar ? 0.0 : local.z + network.geometry.edge_extension;
 
-        if (field_x < 0.0 || field_x >= params.sizex_extended ||
-            field_y < 0.0 || field_y >= params.sizey_extended ||
-            (!planar && (field_z < 0.0 || field_z >= params.sizez_extended))) {
+        if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
+            field_y < 0.0 || field_y >= network.geometry.sizey_extended ||
+            (!planar && (field_z < 0.0 || field_z >= network.geometry.sizez_extended))) {
             continue;
         }
 
@@ -598,7 +598,7 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
     // Attempt N/2 pairs, drawing the first bead with replacement.
     for (std::size_t trial = 0; trial < boxBeads.size() / 2; ++trial) {
         const Bead &a = boxBeads[first(pdeRng)];
-        if (degree[a.bead_index] >= params.crosslink_max_per_bead) continue;
+        if (degree[a.bead_index] >= par.ecm.crosslink_max_per_bead) continue;
 
         // Search the adjacent 9 planar or 27 volumetric bins for distinct nearby beads.
         neighbors.clear();
@@ -615,10 +615,10 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
                         const double y = a.position.y - b.y;
                         const double z = a.position.z - b.z;
                         const double squared = x * x + y * y + z * z;
-                        const int pairIndex = find_crosslink_parameters(params.crosslink_parameters,
+                        const int pairIndex = find_crosslink_parameters(par.ecm.crosslink_parameters,
                             network.bead_fiber_type(a.bead_index), network.bead_fiber_type(boxBeads[index].bead_index));
                         if (pairIndex < 0) continue;
-                        const double cutoff = params.crosslink_parameters[pairIndex].max_distance;
+                        const double cutoff = par.ecm.crosslink_parameters[pairIndex].max_distance;
                         if (squared > 0.0 && squared <= cutoff * cutoff)
                             neighbors.emplace_back(index, std::sqrt(squared));
                     }
@@ -633,13 +633,13 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
         const auto candidate = neighbors[second(pdeRng)];
         const Bead &b = boxBeads[candidate.first];
         const auto key = pairKey(a.bead_index, b.bead_index);
-        if (occupied.count(key) || degree[b.bead_index] >= params.crosslink_max_per_bead) continue;
+        if (occupied.count(key) || degree[b.bead_index] >= par.ecm.crosslink_max_per_bead) continue;
 
         // Combine mean LOX and the linearly decreasing distance factor.
         const double averagePDE = 0.5 * a.pde + 0.5 * b.pde;
-        const int pairIndex = find_crosslink_parameters(params.crosslink_parameters,
+        const int pairIndex = find_crosslink_parameters(par.ecm.crosslink_parameters,
             network.bead_fiber_type(a.bead_index), network.bead_fiber_type(b.bead_index));
-        const auto &pair = params.crosslink_parameters.at(pairIndex);
+        const auto &pair = par.ecm.crosslink_parameters.at(pairIndex);
         const double g = (2.0 / pair.max_distance) *
                          std::max(0.0, 1.0 - candidate.second / pair.max_distance);
 
@@ -650,7 +650,7 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
         if (uniform(pdeRng) >= probability) continue;
 
         // Initialization and PDE formation share the same pair-specific quantization.
-        const int typeIndex = quantized_crosslink_type(params.crosslink_parameters,
+        const int typeIndex = quantized_crosslink_type(par.ecm.crosslink_parameters,
                                                        crosslink_types, pairIndex, candidate.second);
         accepted.push_back({a.bead_index, b.bead_index, typeIndex});
 

@@ -94,20 +94,20 @@ extern Parameter par;
 INIT {
     try {
     	// Define initial distribution of cells
-      	CPM -> GrowInCells(par.n_init_cells, par.size_init_cells, par.subfield);
+      	CPM -> GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, par.cpm.subfield);
 		CPM -> ConstructInitCells(*this);
 
 		// Start with only one big cell and divide it a few times
 		// to generate a clump of cells.
 		// The behavior can be changed in the parameter file using
 		// parameters n_init_cells, size_init_cells, and divisions.
-		for (int i = 0; i < par.divisions; i++) {
+		for (int i = 0; i < par.cpm.divisions; i++) {
     		CPM -> DivideCells();
       	}
       
         // Assign layer indices to specific layer variables
         for (int l=0; l<PDEfield->Layers(); l++) {
-            switch ((int)par.chem_type[l]) {
+            switch ((int)par.pde.chem_type[l]) {
                 case MMP: L_MMP=l; break;
                 case LOX: L_LOX=l; break;
             }
@@ -115,8 +115,8 @@ INIT {
         
         // Assign layer indices to plot variables
         for (int l=0; l<PDEfield->Layers(); l++) {
-            if (par.cont_color[l]) L_plotcont = l;
-            if (par.grad_color[l]) L_plotgrad = l;
+            if (par.run.cont_color[l]) L_plotcont = l;
+            if (par.run.grad_color[l]) L_plotgrad = l;
         }
 
 		// The edgelist keeps track of pairs of lattice points  
@@ -126,7 +126,7 @@ INIT {
         // Initialize the ECM
         InitializeECM();
         
-        if (par.adhesions_enabled) {
+        if (par.adhesions.adhesions_enabled) {
             CreateInitialAdhesions();
         }
 
@@ -154,18 +154,18 @@ TIMESTEP {
     ecm_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
 
     part_start = Clock::now();
-    if (i >= par.relaxation) {
-        if (i == par.relaxation) {
+    if (i >= par.run.relaxation) {
+        if (i == par.run.relaxation) {
             dish->PDEfield->InitialisePDE(dish->CPM);
             dish->PDEfield->InitialiseDiffusionCoefficients(dish->CPM);
         } else {
-            for (int r = 0; r < par.pde_its; ++r)
+            for (int r = 0; r < par.pde.pde_its; ++r)
                 dish->PDEfield->ReactionDiffusion(dish->CPM);
         }
     }
     pde_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
     
-    if (par.adhesions_enabled) {
+    if (par.adhesions.adhesions_enabled) {
         dish->RefreshECMBoundary();
     }
     
@@ -174,7 +174,7 @@ TIMESTEP {
     dish->CPM->ValidateExtensionHistory();
     cpm_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
     
-    if (par.adhesions_enabled) {
+    if (par.adhesions.adhesions_enabled) {
         dish->CreateAdhesionsFromExtensions();
 
         const auto interactions = dish->CPM->GetCellECMInteractions();
@@ -183,26 +183,26 @@ TIMESTEP {
     }
 
     part_start = Clock::now();
-    if (i >= par.relaxation) {
+    if (i >= par.run.relaxation) {
         dish->UpdateECMCrosslinks(L_MMP, L_LOX);
     }
     remodeling_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
     
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
         plotter.Plot();
         info.Menu();
     }
     ++i;
-    if (!par.combined_output_dir.empty() && i > par.relaxation &&
-        (i % par.storage_stride == 0 || i == par.mcs)) {
+    if (!par.run.combined_output_dir.empty() && i > par.run.relaxation &&
+        (i % par.run.storage_stride == 0 || i == par.run.mcs)) {
         dish->WriteCombinedSnapshot(i, L_MMP, L_LOX);
         std::cout << "FRAME_READY " << i << std::endl;
     }
-    if (i % 100 == 0 || i == par.mcs) {
+    if (i % 100 == 0 || i == par.run.mcs) {
         const auto now = Clock::now();
         std::ostringstream progress;
         progress << std::fixed << std::setprecision(2)
-                  << "PROGRESS MCS " << i << "/" << par.mcs
+                  << "PROGRESS MCS " << i << "/" << par.run.mcs
                   << " | elapsed " << std::chrono::duration<double>(now - simulation_start).count() << " s"
                   << " | interval " << std::chrono::duration<double>(now - interval_start).count() << " s"
                   << " | ECM " << ecm_seconds << " s"
@@ -213,12 +213,12 @@ TIMESTEP {
         interval_start = now;
         ecm_seconds = pde_seconds = cpm_seconds = remodeling_seconds = 0.0;
     }
-    if (i == par.mcs) {
+    if (i == par.run.mcs) {
         std::cout << "Completed " << i << " CPM steps" << std::endl;
         for (int l = 0; l < dish->PDEfield->Layers(); ++l) {
             double sum = 0.0;
-            for (int x = 0; x < par.sizex; ++x)
-                for (int y = 0; y < par.sizey; ++y)
+            for (int x = 0; x < par.domain.sizex; ++x)
+                for (int y = 0; y < par.domain.sizey; ++y)
                     sum += dish->PDEfield->get_PDEvars(l, x, y);
             std::cout << "PDE layer " << l << " total = " << sum << std::endl;
         }
@@ -229,7 +229,7 @@ void PDE::InitialisePDE(CellularPotts *cpm) {
     for (int x = 0; x < sizex; x++) {
         for (int y = 0; y < sizey; y++) {
             for (int l=0; l<Layers(); l++) {
-                setValue(l,x,y,par.init_conc[l]);
+                setValue(l,x,y,par.pde.init_conc[l]);
                 //PDEvars[l][x][y] = par.init_conc[l]; // Old method
             }
             //PDEvars[0][x][y] = 0; // Old method for a single layer
@@ -241,13 +241,13 @@ void PDE::InitialisePDE(CellularPotts *cpm) {
 void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x, int y) {
     // inside cells
     if (cpm->Sigma(x, y)>0) {
-        for (int l=0; l < par.n_chem; l++) {
-            derivs[l] = par.secr_rate[l];
+        for (int l=0; l < par.pde.n_chem; l++) {
+            derivs[l] = par.pde.secr_rate[l];
         }
         //derivs[0] = par.secr_rate[0]; // Old code for 1 layer
     } else { // outside cells
-        for (int l=0; l < par.n_chem; l++) {
-            derivs[l] = -par.decay_rate[l] * PDEvars[l][x][y];
+        for (int l=0; l < par.pde.n_chem; l++) {
+            derivs[l] = -par.pde.decay_rate[l] * PDEvars[l][x][y];
         }
         //derivs[0] = -par.decay_rate[0] * PDEvars[0][x][y]; // Old code for 1 layer
     }
@@ -255,19 +255,19 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x, int y
 }
 
 void PDE::Secrete(CellularPotts *cpm) {
-    const double dt = par.dt;
+    const double dt = par.pde.dt;
     for (int x = 0; x < sizex; x++) {
         for (int y = 0; y < sizey; y++) {
             // inside cells
             if (cpm->Sigma(x, y)>0) {
-                for (int l=0; l < par.n_chem; l++) {
-                    PDEvars[l][x][y] = alt_PDEvars[l][x][y] + par.secr_rate[l] * dt;
+                for (int l=0; l < par.pde.n_chem; l++) {
+                    PDEvars[l][x][y] = alt_PDEvars[l][x][y] + par.pde.secr_rate[l] * dt;
                 }
                 //PDEvars[0][x][y] = alt_PDEvars[0][x][y] + par.secr_rate[0] * dt;
             } else {
                 // outside cells
-                for (int l=0; l < par.n_chem; l++) {
-                    PDEvars[l][x][y] = alt_PDEvars[l][x][y] - par.decay_rate[l] * dt * alt_PDEvars[l][x][y];
+                for (int l=0; l < par.pde.n_chem; l++) {
+                    PDEvars[l][x][y] = alt_PDEvars[l][x][y] - par.pde.decay_rate[l] * dt * alt_PDEvars[l][x][y];
                 }
                 //PDEvars[0][x][y] = alt_PDEvars[0][x][y] - par.decay_rate[0] * dt * alt_PDEvars[0][x][y];
             }
@@ -308,11 +308,11 @@ int main(int argc, char *argv[]) {
     }
     try {
         par.Read(argv[1]);
-        if (par.useopencl || par.usecuda || par.load_mcds || par.n_chem == 0)
+        if (par.pde.useopencl || par.pde.usecuda || par.run.load_mcds || par.pde.n_chem == 0)
             throw std::invalid_argument("Combined simulation requires PDE layers, CPU mode, and generated cells");
-        if (!par.combined_output_dir.empty() && par.storage_stride <= 0)
+        if (!par.run.combined_output_dir.empty() && par.run.storage_stride <= 0)
             throw std::invalid_argument("Combined snapshots require a positive storage_stride");
-        Seed(par.rseed);
+        Seed(par.cpm.rseed);
         start_graphics(argc, argv);
     } catch (const char *error) {
         std::cerr << error << std::endl;

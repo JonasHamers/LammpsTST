@@ -83,36 +83,36 @@ INIT
         Grid grid;
 
         // Somite dimensions:
-        int somite_offset_from_boundary = par.somite_distance_from_boundary;
-        int somite_somite_distance = par.somite_somite_distance;
-        int somite_width = (par.sizex - 2*somite_offset_from_boundary - (par.number_of_somites-1)*par.somite_somite_distance) / par.number_of_somites;
-        int somite_height = par.somite_height;  // .sizey * 0.95; 
+        int somite_offset_from_boundary = par.cpm.somite_distance_from_boundary;
+        int somite_somite_distance = par.cpm.somite_somite_distance;
+        int somite_width = (par.domain.sizex - 2*somite_offset_from_boundary - (par.cpm.number_of_somites-1)*par.cpm.somite_somite_distance) / par.cpm.number_of_somites;
+        int somite_height = par.cpm.somite_height;  // .sizey * 0.95; 
 
 
         int spin = 1;
         std::vector<int> somite_ids;
 
-        for (int i = 0; i < par.number_of_somites; i++) {
+        for (int i = 0; i < par.cpm.number_of_somites; i++) {
         // Create right most somite
             FillRectangleWithCell(
                 grid, spin,
-                {somite_offset_from_boundary + i*(somite_width + somite_somite_distance), par.sizey - somite_height},
-                {somite_offset_from_boundary + i*(somite_width + somite_somite_distance) + somite_width, par.sizey });
+                {somite_offset_from_boundary + i*(somite_width + somite_somite_distance), par.domain.sizey - somite_height},
+                {somite_offset_from_boundary + i*(somite_width + somite_somite_distance) + somite_width, par.domain.sizey });
             somite_ids.push_back(spin);
             spin++;
         }
 
-        int number_of_ecs = par.number_of_somites - 1;
+        int number_of_ecs = par.cpm.number_of_somites - 1;
         auto ec_area_hq = 15;
         auto ec_vertical = 15;
         for (int i = 1; i<=number_of_ecs; i++) {
             int x = somite_offset_from_boundary + somite_width*i + somite_somite_distance*(i-1) + somite_somite_distance*0.5;
-            for (int j = 0; j < par.n_init_cells; j++){
+            for (int j = 0; j < par.cpm.n_init_cells; j++){
                 int x_offset = (-1 + 2* (j % 2) ) * ec_area_hq / 3;
                 x_offset = 0;
                 FillRectangleWithCell(grid, spin,
-                                      {x - ec_area_hq/2 + x_offset, par.sizey - ec_vertical* (j+1)},
-                                      {x + ec_area_hq/2 + x_offset, (int)(par.sizey-1 - ec_vertical*j)});
+                                      {x - ec_area_hq/2 + x_offset, par.domain.sizey - ec_vertical* (j+1)},
+                                      {x + ec_area_hq/2 + x_offset, (int)(par.domain.sizey-1 - ec_vertical*j)});
                 spin++;
 //                FillRectangleWithCell(grid, spin,
 //                                      {x - ec_area_hq/2 + x_offset, par.sizey - 2*ec_area_hq* (j+1)},
@@ -131,7 +131,7 @@ INIT
         for (auto somite : somite_ids) {
             CPM->getCell(somite).SetTargetArea(somite_height*somite_width);
             CPM->getCell(somite).setTau(1);
-            CPM->getCell(somite).lambda = par.lambda_somite;
+            CPM->getCell(somite).lambda = par.cpm.lambda_somite;
         }
         for (int i = somite_ids.size() + 1; i < spin; i++){
             CPM->getCell(i).SetTargetArea(ec_area_hq*ec_area_hq);
@@ -162,9 +162,9 @@ INIT
 // Set a fixed gradient for the whole simulation. Say VEGF?
 void PDE::InitialisePDEvars(CellularPotts *cpm, int *celltypes)
 {
-    cout << par.secr_rate[0] << ", " << par.decay_rate[0] << ", "
-         << par.diff_coeff[0] << '\n';
-    double diffusion_length = par.decay_rate[0] / par.diff_coeff[0];
+    cout << par.pde.secr_rate[0] << ", " << par.pde.decay_rate[0] << ", "
+         << par.pde.diff_coeff[0] << '\n';
+    double diffusion_length = par.pde.decay_rate[0] / par.pde.diff_coeff[0];
     cout << "Diffusion length " << diffusion_length << "\n";
     // for (int y = sizey-1; y >= 0; y--)
     for (int y = 0; y < sizey; y++)
@@ -187,8 +187,8 @@ void add_bias_to_act(const std::vector<Vec2<double>> biasdirections,
     // i.e. the denominator in Figure 5.2 blz 126 thesis of Daipeng
     std::vector<double> max_length(cells.size());
     std::unordered_map<PixelPos, double> values_to_increase;
-    for (int i = 0; i<par.sizex; i++){
-        for (int j = 0; j < par.sizey; j++){
+    for (int i = 0; i<par.domain.sizex; i++){
+        for (int j = 0; j < par.domain.sizey; j++){
             const int spin = sigma[i][j];
             auto biasdirection = biasdirections[spin];
             if (spin <= 0 ) continue;
@@ -275,7 +275,7 @@ TIMESTEP
             auto adh_zone = adhesion_zone(*(dish->CPM));
             interactions.change_type_in_area.change_area = adh_zone;
             interactions.change_type_in_area.num_particles =
-                par.num_initial_adhesions;
+                par.adhesions.num_initial_adhesions;
             interactions.change_type_in_area.from_type = ParticleType::free;
             interactions.change_type_in_area.to_type = ParticleType::adhesion;
         }
@@ -316,9 +316,9 @@ TIMESTEP
         // std::cout << "Got here 2\n";
 
                 // Cell division, with a division rate that depends on if the cell is a tip-cell.
-        if (par.division_algo == "area")
+        if (par.cpm.division_algo == "area")
         {
-            int critical_division_area = par.target_area ; // par.target_area > 0 ? par.target_area : par.division_area;
+            int critical_division_area = par.cpm.target_area ; // par.target_area > 0 ? par.target_area : par.division_area;
             std::vector<bool> which_cells(dish->cell.size());
             for (int j = 0; j < dish->cell.size(); j++)
             {
@@ -326,25 +326,25 @@ TIMESTEP
                 if (cell.getTau() > 1 && (i == 50 || ( i>50 && cell.Area() > critical_division_area)))
                 {
                     double P = cell.getTau() == 2
-                                   ? par.division_rate_stalkcell
-                                   : par.division_rate_tipcell;
-                    if (i == 50 && (par.division_rate_stalkcell >0.0|| par.division_rate_tipcell > 0.0) || RANDOM() < P)
+                                   ? par.cpm.division_rate_stalkcell
+                                   : par.cpm.division_rate_tipcell;
+                    if (i == 50 && (par.cpm.division_rate_stalkcell >0.0|| par.cpm.division_rate_tipcell > 0.0) || RANDOM() < P)
                         which_cells[j] = true;
                 }
-                if (cell.getTau() > 1 && cell.TargetArea() < par.target_area) {
+                if (cell.getTau() > 1 && cell.TargetArea() < par.cpm.target_area) {
                     cell.IncrementTargetArea();
                 }
             }
             dish->CPM->DivideCells(which_cells, dish->cell);
         }
-        if (i > 0 and par.division_algo == "time") {
+        if (i > 0 and par.cpm.division_algo == "time") {
             std::vector<bool> which_cells(dish->cell.size());
             for (auto &cell : dish->cell) {
                 std::cout << "Cell type " << cell.getTau() << ',' << cell.Sigma() << std::endl;
                 if (cell.getTau() > 1 ) { // tip or stalk cell
                     // Only tip cell
                     if (cell.getTau() == 3 and cell.cell_division_time.can_divide){
-                        double when_to_divide = erlang(par.division_rate_erlang_k, par.division_rate_erlang_lambda);
+                        double when_to_divide = erlang(par.cpm.division_rate_erlang_k, par.cpm.division_rate_erlang_lambda);
                         cell.cell_division_time.time_from_division = when_to_divide;
                         cell.cell_division_time.can_divide = false;
                         // std::cout << "Setting erlang time now to " << when_to_divide << std::endl;
@@ -360,7 +360,7 @@ TIMESTEP
                     }
                 }
                 if (cell.getTau() > 1 ) {
-                    if (cell.TargetArea() < par.target_area){
+                    if (cell.TargetArea() < par.cpm.target_area){
                         cell.IncrementTargetArea();
                     }
                 }
@@ -370,10 +370,10 @@ TIMESTEP
 
         // Tip cell selection
         std::vector<int> tipcells;
-        int number_of_tipcells = par.number_of_somites - 1; // number of ECs
-        for (int j = 0; j < par.sizey; j++)
+        int number_of_tipcells = par.cpm.number_of_somites - 1; // number of ECs
+        for (int j = 0; j < par.domain.sizey; j++)
         {
-            for (int i = 0; i < par.sizex; i++)
+            for (int i = 0; i < par.domain.sizex; i++)
             {
                 auto spin = dish->CPM->Sigma(i, j);
                 auto thiscell = dish->CPM->getCell(spin);
@@ -400,7 +400,7 @@ TIMESTEP
         }
         for (auto tipcell : tipcells)
         {
-            dish->cell[tipcell].lambda_act = par.lambda_Act;
+            dish->cell[tipcell].lambda_act = par.cpm.lambda_Act;
             dish->cell[tipcell].setTau(3);
             dish->cell[tipcell].FixPolarity({0.0, -1.0});
             dish->cell[tipcell].FixPolarity(true);
@@ -410,7 +410,7 @@ TIMESTEP
         PROFILE(amoebamove, dish->CPM->AmoebaeMove(dish->PDEfield);)
         dish->PDEfield->ReactionDiffusion(dish->CPM);
 
-        if (par.adhesion_yielding)
+        if (par.adhesions.adhesion_yielding)
             dish->CPM->MoveAdhesions();
 
         if (instance->is_connected("state_out"))
@@ -467,7 +467,7 @@ TIMESTEP
             }
         }
 
-        if (par.graphics && !(i % par.storage_stride))
+        if (par.run.graphics && !(i % par.run.storage_stride))
         {
             PROFILE(all_plots, plotter.Plot();)
             char title[400];
@@ -496,14 +496,14 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x,
 {
     const auto &cell = cpm->getCell(cpm->Sigma(x,y));
     if (cell.getTau() == 1)
-        derivs[0] = par.secr_rate[0];
+        derivs[0] = par.pde.secr_rate[0];
     else
-        derivs[0] = -par.decay_rate[0] * PDEvars[0][x][y];
+        derivs[0] = -par.pde.decay_rate[0] * PDEvars[0][x][y];
 }
 
 void PDE::Secrete(CellularPotts *cpm)
 {
-    const double dt = par.dt;
+    const double dt = par.pde.dt;
     for (int x = 0; x < sizex; x++)
     {
         for (int y = 0; y < sizey; y++)
@@ -511,12 +511,12 @@ void PDE::Secrete(CellularPotts *cpm)
             // inside cells
             if (cpm->Sigma(x, y))
             {
-                PDEvars[0][x][y] += par.secr_rate[0] * dt;
+                PDEvars[0][x][y] += par.pde.secr_rate[0] * dt;
             }
             else
             {
                 // outside cells
-                PDEvars[0][x][y] -= par.decay_rate[0] * dt * PDEvars[0][x][y];
+                PDEvars[0][x][y] -= par.pde.decay_rate[0] * dt * PDEvars[0][x][y];
             }
         }
     }
@@ -554,7 +554,7 @@ int main(int argc, char *argv[])
 
     par.Write(std::cout);
 
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
 
     try
     {

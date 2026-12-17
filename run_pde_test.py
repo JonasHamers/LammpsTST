@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 2D or 3D Brownian Gaussian-field experiment and save each 100-step frame.
+"""Run the 2D or 3D Brownian Gaussian-field experiment and save each cycle frame.
 
 The C++ subprocess writes live network and concentration snapshots. This runner
 logs its output, prints timings, and renders frame-ready messages into a separate
@@ -185,9 +185,9 @@ def main():
     root = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=root / "run_fibers")
-    parser.add_argument("--params", type=Path, default=root / "params.txt")
+    parser.add_argument("--params", type=Path, default=root / "tst-cpm-pde/data/LammpsTST.par")
     parser.add_argument("--cycles", type=int, default=100,
-                        help="Number of 100-step cycles (default: 100)")
+                        help="Number of production cycles (default: 100)")
     parser.add_argument("--output", type=Path, default=Path("pde_test_output"),
                         help="New directory for all run outputs")
     args = parser.parse_args()
@@ -235,7 +235,7 @@ def main():
     # Report elapsed wall time separately from the overlapping stage durations.
     print(f"Total run time (including initialization and PNG rendering): "
           f"{perf_counter() - run_start:.6f} s", flush=True)
-    print(f"Completed {args.cycles * 100} MD steps. Counts: {output / 'frames/crosslinks.csv'}")
+    print(f"Completed {args.cycles} production cycles. Counts: {output / 'frames/crosslinks.csv'}")
 
 if __name__ == "__main__":
     main()

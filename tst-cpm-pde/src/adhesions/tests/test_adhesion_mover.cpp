@@ -117,8 +117,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
             {{3, 4}, 1}, {{4, 4}, 1}, {{5, 4}, 2}, {{6, 4}, 3}};
 
     SECTION("lazy extension and gradient selection") {
-        par.adhesion_extension_mechanism = "lazy";
-        par.adhesion_displacement_selection = "gradient";
+        par.adhesions.adhesion_extension_mechanism = "lazy";
+        par.adhesions.adhesion_displacement_selection = "gradient";
 
         AdhesionDisplacements disps;
         double dh = mover.move_dh({4, 5}, {5, 5}, disps);
@@ -128,8 +128,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
     }
 
     SECTION("sticky extension and gradient selection") {
-        par.adhesion_extension_mechanism = "sticky";
-        par.adhesion_displacement_selection = "gradient";
+        par.adhesions.adhesion_extension_mechanism = "sticky";
+        par.adhesions.adhesion_displacement_selection = "gradient";
 
         AdhesionDisplacements disps;
         double dh = mover.move_dh({4, 5}, {5, 5}, disps);
@@ -139,8 +139,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
     }
 
     SECTION("mixed extension and gradient selection") {
-        par.adhesion_extension_mechanism = "mixed";
-        par.adhesion_displacement_selection = "gradient";
+        par.adhesions.adhesion_extension_mechanism = "mixed";
+        par.adhesions.adhesion_displacement_selection = "gradient";
 
         AdhesionDisplacements disps;
         double dh = mover.move_dh({4, 5}, {5, 5}, disps);
@@ -164,8 +164,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
          * One is then chosen according to the displacement selection
          * parameter, and only if that is "uniform" then it's actually random.
          */
-        par.adhesion_extension_mechanism = "random";
-        par.adhesion_displacement_selection = "gradient";
+        par.adhesions.adhesion_extension_mechanism = "random";
+        par.adhesions.adhesion_displacement_selection = "gradient";
 
         AdhesionDisplacements disps;
         double dh = mover.move_dh({4, 5}, {5, 5}, disps);
@@ -175,8 +175,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
     }
 
     SECTION("lazy extension and uniform selection") {
-        par.adhesion_extension_mechanism = "lazy";
-        par.adhesion_displacement_selection = "uniform";
+        par.adhesions.adhesion_extension_mechanism = "lazy";
+        par.adhesions.adhesion_displacement_selection = "uniform";
 
         std::vector<std::tuple<double, AdhesionDisplacements>> expected = {
             {5.0, AdhesionDisplacements({0, 0}, {0, -1})},
@@ -190,8 +190,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
     }
 
     SECTION("sticky extension and uniform selection") {
-        par.adhesion_extension_mechanism = "sticky";
-        par.adhesion_displacement_selection = "uniform";
+        par.adhesions.adhesion_extension_mechanism = "sticky";
+        par.adhesions.adhesion_displacement_selection = "uniform";
 
         std::vector<std::tuple<double, AdhesionDisplacements>> expected = {
             {9.0, AdhesionDisplacements({1, 0}, {0, -1})},
@@ -205,8 +205,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
     }
 
     SECTION("mixed extension and uniform selection") {
-        par.adhesion_extension_mechanism = "mixed";
-        par.adhesion_displacement_selection = "uniform";
+        par.adhesions.adhesion_extension_mechanism = "mixed";
+        par.adhesions.adhesion_displacement_selection = "uniform";
 
         std::vector<std::tuple<double, AdhesionDisplacements>> expected = {
             {5.0, AdhesionDisplacements({0, 0}, {0, -1})},
@@ -223,8 +223,8 @@ TEST_CASE("Move some adhesions in various ways", "[adhesion_mover]") {
 
     SECTION("random extension and uniform selection") {
         // This test is statistical, it should fail about once every 500 runs
-        par.adhesion_extension_mechanism = "random";
-        par.adhesion_displacement_selection = "uniform";
+        par.adhesions.adhesion_extension_mechanism = "random";
+        par.adhesions.adhesion_displacement_selection = "uniform";
 
         std::vector<std::tuple<double, AdhesionDisplacements>> expected = {
             {1.0, AdhesionDisplacements({-1, 1}, {0, -1})},

@@ -98,7 +98,7 @@ void ACT::commit_move(ActField &act_field, int **sigma, PixelPos from,
 {
     if (sigma[from.x][from.y] > 0)
     {
-        act_field.SetValue(to, par.max_Act);
+        act_field.SetValue(to, par.cpm.max_Act);
     }
 
     if (sigma[from.x][from.y] == 0)

@@ -51,9 +51,9 @@ PDE::PDE(const int l, const int sx, const int sy) {
     PDEvars = AllocatePDEvars(l, sx, sy);
     alt_PDEvars = AllocatePDEvars(l, sx, sy);
     DiffCoeffs = AllocatePDEvars(l, sx, sy);
-    dt = par.dt;
-    ddt = par.ddt;
-    dx2 = par.dx * par.dx;
+    dt = par.pde.dt;
+    ddt = par.pde.ddt;
+    dx2 = par.pde.dx * par.pde.dx;
 }
 
 PDE::PDE(void) {
@@ -64,7 +64,7 @@ PDE::PDE(void) {
     layers = 0;
     thetime = 0;
     
-    if (par.useopencl) {
+    if (par.pde.useopencl) {
 #ifdef CL_PDE
         this->SetupOpenCL();
 #else
@@ -195,7 +195,7 @@ void PDE::ContourPlot(Graphics *g, int l, int colour) {
 int MapColour3(double val, int l) {
   int step = 0;
   if (l == 2) {
-    step = (240) / par.max_Act;
+    step = (240) / par.cpm.max_Act;
     return (int)(256 - val * step - 1);
   } else if (l == 3 && val > 1) {
     step = (256) / 2;
@@ -208,12 +208,12 @@ void PDE::PlotInCells(Graphics *g, CellularPotts *cpm, const int l) {
   for (int x = 0; x < sizex; x++) {
     for (int y = 0; y < sizey; y++) {
       if (cpm->Sigma(x, y) > 0) {
-        if (par.lambda_Act > 0) {
+        if (par.cpm.lambda_Act > 0) {
           g->Rectangle(MapColour3(cpm->actPixels[{x, y}], l), x, y);
         } else {
           g->Rectangle(255, x, y);
         }
-        if (par.lambda_matrix > 0) {
+        if (par.cpm.lambda_matrix > 0) {
           if (cpm->matrix[x][y] > 0) {
             g->Rectangle(256, x, y);
           }
@@ -233,17 +233,17 @@ void PDE::SetupOpenCL() {
   extern CLManager clm;
 
     program = clm.make_program(
-        par.ResolveInputPath(par.opencl_core_path), OPENCL_PDE_TYPE);
+        par.ResolveInputPath(par.pde.opencl_core_path), OPENCL_PDE_TYPE);
 
   // Secretion and diffusion variables
-  PDEFIELD_TYPE dt = (PDEFIELD_TYPE)par.dt;
-  PDEFIELD_TYPE dx2 = (PDEFIELD_TYPE)par.dx * par.dx;
+  PDEFIELD_TYPE dt = (PDEFIELD_TYPE)par.pde.dt;
+  PDEFIELD_TYPE dx2 = (PDEFIELD_TYPE)par.pde.dx * par.pde.dx;
   // This ignores all but the first value?!
-  PDEFIELD_TYPE decay_rate = (PDEFIELD_TYPE)*par.decay_rate.data();
-  PDEFIELD_TYPE secr_rate = (PDEFIELD_TYPE)*par.secr_rate.data();
+  PDEFIELD_TYPE decay_rate = (PDEFIELD_TYPE)*par.pde.decay_rate.data();
+  PDEFIELD_TYPE secr_rate = (PDEFIELD_TYPE)*par.pde.secr_rate.data();
 
   int btype = 3;
-  if (par.periodic_boundaries)
+  if (par.domain.periodic_boundaries)
     btype = 2;
 
   // Allocate memory on the GPU
@@ -271,7 +271,7 @@ void PDE::SetupOpenCL() {
   PDEFIELD_TYPE diff_coeff[layers];
 
   for (int index = 0; index < layers; index++) {
-    diff_coeff[index] = (PDEFIELD_TYPE)par.diff_coeff[index];
+    diff_coeff[index] = (PDEFIELD_TYPE)par.pde.diff_coeff[index];
   }
 
   clm.queue.enqueueWriteBuffer(clm.diffco, CL_TRUE, 0,
@@ -337,7 +337,7 @@ void PDE::SecreteAndDiffuseCL(CellularPotts *cpm, int repeat) {
   }
   if (errorcode != CL_SUCCESS)
     cout << "error:" << errorcode << endl;
-  thetime += par.dt;
+  thetime += par.pde.dt;
 }
 #endif
 
@@ -349,7 +349,7 @@ void PDE::ForwardEulerStep(int repeat, CellularPotts *cpm) {
             DerivativesPDE(cpm, derivs, x, y);
             
             for (int l = 0; l < layers; l++) {
-                PDEvars[l][x][y] = alt_PDEvars[l][x][y] + derivs[l] * par.dt;
+                PDEvars[l][x][y] = alt_PDEvars[l][x][y] + derivs[l] * par.pde.dt;
             }
         }
     }
@@ -357,11 +357,11 @@ void PDE::ForwardEulerStep(int repeat, CellularPotts *cpm) {
 
 // public
 void PDE::Diffuse(int repeat, int layer) {
-    const PDEFIELD_TYPE dt = par.dt;
-    const PDEFIELD_TYPE dx2 = par.dx * par.dx;
+    const PDEFIELD_TYPE dt = par.pde.dt;
+    const PDEFIELD_TYPE dx2 = par.pde.dx * par.pde.dx;
 
     for (int r = 0; r < repeat; r++) {
-        if (par.periodic_boundaries) {
+        if (par.domain.periodic_boundaries) {
             PeriodicBoundaries();
         } else {
             AbsorbingBoundaries();
@@ -393,7 +393,7 @@ void PDE::Diffuse(int repeat, int layer) {
 void PDE::ReactionDiffusion(CellularPotts *cpm, int layer) {
     Diffuse(1, layer);
     ForwardEulerStep(1, cpm);
-    thetime += par.dt;
+    thetime += par.pde.dt;
 }
 
 double PDE::GetChemAmount(const int layer) {
@@ -469,7 +469,7 @@ void PDE::PeriodicBoundaries(void) {
 void PDE::GradC(int layer, int first_grad_layer) {
   // calculate the first and second order gradients and put
   // them in the next chemical fields
-  if (par.n_chem < 5) {
+  if (par.pde.n_chem < 5) {
     throw("PDE::GradC: Not enough chemical fields");
   }
 
@@ -570,8 +570,8 @@ void PDE::InitLinearYGradient(int spec, double conc_top, double conc_bottom) {
 void PDE::InitialiseDiffusionCoefficients(CellularPotts *cpm) {
   for (int x = 0; x < sizex; x++) {
     for (int y = 0; y < sizey; y++) {
-      for (int l = 0; l < par.n_chem; l++) {
-        DiffCoeffs[l][x][y] = par.diff_coeff[l];
+      for (int l = 0; l < par.pde.n_chem; l++) {
+        DiffCoeffs[l][x][y] = par.pde.diff_coeff[l];
       }
     }
   }

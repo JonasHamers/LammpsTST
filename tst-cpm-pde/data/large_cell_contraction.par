@@ -29,6 +29,7 @@ n_init_cells = 1
 size_init_cells = 100
 sizex = 200
 sizey = 200
+sizez = 1
 divisions = 0
 mcs = 1000
 rseed = 1
@@ -44,10 +45,29 @@ graphics = false
 store = false
 colortable = default.ctb
 
-ecm_parameter_file = ../../params.txt
 ecm_settling_steps = 1000
 ecm_steps_per_mcs = 100
 ecm_remodeling_duration = 1.0
 
 # Save synchronized ECM, CPM, MMP and LOX snapshots every storage_stride MCS.
 combined_output_dir = combined_run_20261209/frames
+
+[extracellular matrix]
+fiber1_count = 1000
+fiber1_length = 50.0
+fiber1_beads_per_fiber = 9
+fiber1_stretching_stiffness = 200.0
+fiber1_stretching_rest_length = 6.25
+fiber1_bending_stiffness = 200.0
+fiber1_bending_rest_angle = 180.0
+seed = 12345678
+data_file = fibers.data
+crosslink_max_per_bead = 1
+crosslink_formation_rate_constant = 4.0
+crosslink_pair_1_1 = 0.2, 200.0, 3.0, 0.3
+md_timestep = 0.01
+md_thermal_energy = 0.01
+md_drag_coefficient = 10.0
+boundary_fix_all = 1
+boundary_fix_bottom = 1
+boundary_fix_top = 0

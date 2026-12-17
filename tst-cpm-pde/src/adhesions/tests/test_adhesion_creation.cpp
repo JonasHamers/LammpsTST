@@ -30,8 +30,8 @@ using Catch::Matchers::UnorderedRangeEquals;
 TEST_CASE("Test adhesion zone basic", "[adhesion_creation]") {
     MockCellularPotts mock_ca;
 
-    par.sizex = 5;
-    par.sizey = 5;
+    par.domain.sizex = 5;
+    par.domain.sizey = 5;
 
     mock_ca.sigma_return_values = {
             {{0, 4}, 0}, {{1, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{4, 4}, 0},
@@ -42,7 +42,7 @@ TEST_CASE("Test adhesion zone basic", "[adhesion_creation]") {
     };
 
     SECTION("Radius 1.0") {
-        par.adhesion_zone_radius = 1.0;
+        par.adhesions.adhesion_zone_radius = 1.0;
 
         std::vector<PixelPos> expected = {
             {1, 3}, {0, 2}, {2, 2}, {1, 1}};
@@ -52,7 +52,7 @@ TEST_CASE("Test adhesion zone basic", "[adhesion_creation]") {
     }
 
     SECTION("Radius 1.5") {
-        par.adhesion_zone_radius = 1.5;
+        par.adhesions.adhesion_zone_radius = 1.5;
 
         std::vector<PixelPos> expected = {
             {1, 3}, {0, 2}, {1, 2}, {2, 2}, {1, 1}};
@@ -65,8 +65,8 @@ TEST_CASE("Test adhesion zone basic", "[adhesion_creation]") {
 TEST_CASE("Test adhesion zone with more cells", "[adhesion_creation]") {
     MockCellularPotts mock_ca;
 
-    par.sizex = 5;
-    par.sizey = 5;
+    par.domain.sizex = 5;
+    par.domain.sizey = 5;
 
     mock_ca.sigma_return_values = {
             {{0, 4}, 0}, {{1, 4}, 0}, {{2, 4}, 0}, {{3, 4}, 0}, {{4, 4}, 0},
@@ -77,7 +77,7 @@ TEST_CASE("Test adhesion zone with more cells", "[adhesion_creation]") {
     };
 
     SECTION("Radius 1.0") {
-        par.adhesion_zone_radius = 1.0;
+        par.adhesions.adhesion_zone_radius = 1.0;
 
         std::vector<PixelPos> expected = {
             {1, 3}, {2, 3}, {3, 3},
@@ -89,7 +89,7 @@ TEST_CASE("Test adhesion zone with more cells", "[adhesion_creation]") {
     }
 
     SECTION("Radius 1.5") {
-        par.adhesion_zone_radius = 1.5;
+        par.adhesions.adhesion_zone_radius = 1.5;
 
         std::vector<PixelPos> expected = {
             {1, 3}, {2, 3}, {3, 3},
@@ -105,8 +105,8 @@ TEST_CASE("Test adhesion zone with more cells", "[adhesion_creation]") {
 TEST_CASE("Test adhesion zone at edge", "[adhesion_creation]") {
     MockCellularPotts mock_ca;
 
-    par.sizex = 5;
-    par.sizey = 5;
+    par.domain.sizex = 5;
+    par.domain.sizey = 5;
 
     mock_ca.sigma_return_values = {
             {{0, 4}, 1}, {{1, 4}, 1}, {{2, 4}, 1}, {{3, 4}, 0}, {{4, 4}, 0},
@@ -117,7 +117,7 @@ TEST_CASE("Test adhesion zone at edge", "[adhesion_creation]") {
     };
 
     SECTION("Radius 1.0") {
-        par.adhesion_zone_radius = 1.0;
+        par.adhesions.adhesion_zone_radius = 1.0;
 
         std::vector<PixelPos> expected = {
             {2, 4}, {2, 3},
@@ -129,7 +129,7 @@ TEST_CASE("Test adhesion zone at edge", "[adhesion_creation]") {
     }
 
     SECTION("Radius 2.0") {
-        par.adhesion_zone_radius = 2.0;
+        par.adhesions.adhesion_zone_radius = 2.0;
 
         std::vector<PixelPos> expected = {
             {1, 4}, {2, 4},

@@ -121,7 +121,7 @@ void QtGraphics::ReadColorTable(QPen *pens) {
   extern Parameter par;
   FILE *fpc;
     
-    std::string colortable_path = par.ResolveInputPath(par.colortable);
+    std::string colortable_path = par.ResolveInputPath(par.run.colortable);
   if ((fpc = fopen(colortable_path.c_str(), "r")) == NULL) {
     char *message = new char[2000];
     if (message == 0) {
@@ -205,7 +205,7 @@ void QtGraphics::TimeStepWrap(void) {
     t++;
   // check number of timesteps
   extern Parameter par;
-  if (t == par.mcs) {
+  if (t == par.run.mcs) {
     emit SimulationDone();
   }
 }

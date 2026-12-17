@@ -1,14 +1,8 @@
+#pragma once
 
-#include <string>
-class MockParameter {
-    public:
-        double lambda_Act;
-        double max_Act;
+#include "simulation_parameters.hpp"
 
-        std::string polarity_kernel = "constant";
-        double polarity_kernel_exp_rate;    
-};
+using MockParameter = SimulationParameters;
+using Parameter = MockParameter;
 
 MockParameter par;
-
-using Parameter = MockParameter;

@@ -72,8 +72,8 @@ TEST_CASE("Act Model")
 
         ACT::ActField act_field;
         
-        par.lambda_Act = 1.0;
-        par.max_Act = 20;
+        par.cpm.lambda_Act = 1.0;
+        par.cpm.max_Act = 20;
         
 //        const int sigma_array[4][4] = {
 //            {0,0,1,1},
@@ -115,9 +115,9 @@ TEST_CASE("Act Model")
         auto GM_v = GeoMetricMean(act_field, sigma, {2,1});
         auto GM_u = GeoMetricMean(act_field, sigma, {1,2});
 
-        auto dh = ACT::DeltaH(act_field, sigma, {1,2}, {2,1}, par.lambda_Act, par.max_Act); 
+        auto dh = ACT::DeltaH(act_field, sigma, {1,2}, {2,1}, par.cpm.lambda_Act, par.cpm.max_Act); 
 
-        REQUIRE_THAT(dh * par.max_Act, WithinAbs(1.46 , 0.01));
+        REQUIRE_THAT(dh * par.cpm.max_Act, WithinAbs(1.46 , 0.01));
     }
     SECTION ("Test decreasing and deleting of positions") {
         ACT::ActField actin_field;

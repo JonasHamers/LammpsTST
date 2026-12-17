@@ -129,7 +129,7 @@ TEST_CASE("Test extension_displacements_all", "[adhesion_movement]") {
 TEST_CASE("Test extension_displacements", "[adhesion_movement]") {
     MockCellularPotts mock_ca;
 
-    par.adhesion_extension_mechanism = "random";
+    par.adhesions.adhesion_extension_mechanism = "random";
     mock_ca.sigma_return_values = {
             {{4, 6}, 1}, {{5, 6}, 1}, {{6, 6}, 1},
             {{4, 5}, 1}, {{5, 5}, 1}, {{6, 5}, 0},
@@ -143,17 +143,17 @@ TEST_CASE("Test extension_displacements", "[adhesion_movement]") {
     auto displacements = extension_displacements(mock_ca, {5, 5}, {6, 5});
     CHECK_THAT(displacements, UnorderedRangeEquals(expected));
 
-    par.adhesion_extension_mechanism = "lazy";
+    par.adhesions.adhesion_extension_mechanism = "lazy";
     expected = {{0, 0}};
     displacements = extension_displacements(mock_ca, {5, 5}, {6, 5});
     CHECK_THAT(displacements, UnorderedRangeEquals(expected));
 
-    par.adhesion_extension_mechanism = "mixed";
+    par.adhesions.adhesion_extension_mechanism = "mixed";
     expected = {{0, 0}, {1, 0}};
     displacements = extension_displacements(mock_ca, {5, 5}, {6, 5});
     CHECK_THAT(displacements, UnorderedRangeEquals(expected));
 
-    par.adhesion_extension_mechanism = "sticky";
+    par.adhesions.adhesion_extension_mechanism = "sticky";
     expected = {{1, 0}};
     displacements = extension_displacements(mock_ca, {5, 5}, {6, 5});
     CHECK_THAT(displacements, UnorderedRangeEquals(expected));

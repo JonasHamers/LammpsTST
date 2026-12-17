@@ -27,6 +27,11 @@ public:
    */
   template <typename T> T get(std::string const &name) const;
 
+  /** Read the original keys and values, including indexed parameters. */
+  std::unordered_map<std::string, std::string> const &entries() const {
+    return entries_;
+  }
+
 private:
   std::unordered_map<std::string, std::string> entries_;
 };

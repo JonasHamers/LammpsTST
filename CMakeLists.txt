@@ -25,7 +25,8 @@ message(STATUS "LAMMPS library: ${LAMMPS_LIBRARY}")
 
 # Build the driver and its geometry/crosslink implementation.
 add_executable(run_fibers
-    run_simulation.cpp ecm.cpp crosslinks.cpp lammps_engine.cpp lammps_bond_deletion.cpp
+    run_simulation.cpp ecm.cpp crosslinks.cpp adhesions.cpp lammps_engine.cpp lammps_bond_deletion.cpp
+    tst-cpm-pde/src/parameters/parameter.cpp tst-cpm-pde/src/parameters/parameter_file.cpp
     ecm.hpp crosslinks.hpp lammps_engine.hpp lammps_bond_deletion.hpp ecm_types.hpp Vec3.hpp)
 
 # Build and run explicitly with the lammps_delete_tests target and CTest.

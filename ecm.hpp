@@ -27,14 +27,14 @@
  */
 class ECM {
 public:
-    ECMParameters params;  ///< Loaded input and derived network parameters.
+    const SimulationParameters &par;  ///< Shared simulation parameters.
 
     /**
-     * @brief Load parameters, build initial topology, and open the LAMMPS simulation.
-     * @param params_file Path to indexed fiber settings, shared settings, and a crosslink pair table.
-     * @note Overwrites params.data_file; construction throws on loading, sampling, or setup failure.
+     * @brief Validate the parsed settings, build topology, and open LAMMPS.
+     * @param settings Shared settings that outlive the ECM and stay fixed during a run.
      */
-    explicit ECM(const std::string &params_file);
+    explicit ECM(const SimulationParameters &settings);
+    ECM(const SimulationParameters &&) = delete;
 
     /**
      * @brief Release the owned LAMMPS instance.
@@ -117,7 +117,7 @@ public:
      * @param concentrations Finite nonnegative LOX values indexed [x][y] over the extended unit-cell grid.
      * @param mdTimePerCycle Elapsed MD time, timestep multiplied by steps per cycle.
      * @return No value.
-     * @note Uses params.crosslink_formation_rate_constant, supplied by the parameter file.
+     * @note Uses par.ecm.crosslink_formation_rate_constant, supplied by the parameter file.
      * @note Samples floor(in-domain beads / 2) trials using live positions, including frozen beads.
      * @note Cell lookup uses floor(position); call between completed LAMMPS commands.
      * @note Partial successful insertions remain if a later insertion fails.
@@ -131,7 +131,7 @@ public:
      * @param concentrations Finite nonnegative LOX values indexed [x][y][z] over the extended unit-cell grid.
      * @param mdTimePerCycle Elapsed MD time for one coupling cycle.
      * @return No value.
-     * @note Uses params.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
+     * @note Uses par.ecm.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
      */
     void create_PDE_crosslinks(
         const std::vector<std::vector<std::vector<double>>> &concentrations,
@@ -200,9 +200,11 @@ public:
         return fiber_type_indices.at(bead_fiber_indices.at(bead_index));
     }
 
-    Vec3 box;  ///< Extended lengths; planar data files instead use z bounds [-0.5, 0.5].
+    const ECMGeometry &geometry() const { return geometry_; }
 
-private:    
+private:
+    ECMGeometry geometry_;
+
     /**
      * @brief Borrow network arrays without copying or transferring ownership.
      * @return Read-only references valid during a synchronous engine/model operation.
@@ -215,13 +217,8 @@ private:
     std::unique_ptr<CrosslinkModel> crosslink_model;  ///< Owns the PDE RNG and scratch positions only.
     std::unique_ptr<AdhesionModel> adhesion_model; ///< Owns the adhesions RNG. 
 
-    /**
-     * @brief Parse settings and derive extended geometry and bond parameters.
-     * @param path Readable key = value parameter-file path.
-     * @return No value.
-     * @note Throws on missing settings, noncontiguous fiber types, unknown keys, or invalid material properties.
-     */
-    void load_ecm_parameters(const std::string &path);
+    /** @brief Validate material properties and derive extended geometry. */
+    void validate_and_derive_parameters();
 
     /**
      * @brief Classify a generated bead using the configured boundary policy.
@@ -233,7 +230,7 @@ private:
     /**
      * @brief Generate straight fibers and consecutive stretching/bending topology.
      * @return No value.
-     * @note Uses params; creates initial geometry without overlap rejection.
+     * @note Uses par; creates initial geometry without overlap rejection.
      */
     void build_ecm();
     
@@ -259,7 +256,7 @@ private:
     /**
      * @brief Register material-pair bins and select each pair's initial density target.
      * @return No value.
-     * @note Uses params and initial coordinates; types are needed even when initial density is zero.
+     * @note Uses par and initial coordinates; types are needed even when initial density is zero.
      */
     void create_initial_crosslinks();
 };

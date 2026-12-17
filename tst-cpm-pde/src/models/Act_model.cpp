@@ -64,26 +64,26 @@ TIMESTEP {
     static Info *info = new Info(*dish, *this);
     static Plotter plotter(dish, this);
     dish->CPM->Act_AmoebaeMove(dish->PDEfield);
-    if (par.max_Act && par.lambda_Act) {
+    if (par.cpm.max_Act && par.cpm.lambda_Act) {
       dish->PDEfield->MILayerCA(3, 1., dish->CPM, dish);
       dish->PDEfield->AgeLayer(2, 1., dish->CPM, dish);
     }
     // Writing center of mass and area of each cell
     char buff[400];
-    snprintf(buff, sizeof(buff), "%s/cellcenter.txt", par.datadir.c_str());
+    snprintf(buff, sizeof(buff), "%s/cellcenter.txt", par.run.datadir.c_str());
     std::string buffAsStdStr = buff;
     std::ofstream out(buff, ios::app);
     // info->WriteCOMsTorus(out);
     // plot to screen and file
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
       plotter.Plot();
       char title[400];
       snprintf(title, 399, "CellularPotts: %d MCS", i);
       info->Menu();
     }
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
       char fname[200], fname_mcds[200];
-      snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+      snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
       plotter.Plot();
       Write(fname);
     }
@@ -128,7 +128,7 @@ void PDE::MILayerCA(int l, double value, CellularPotts *cpm, Dish *dish) {
     // 0.075*par.max_Act the geometric mean will never be higher than
     // 0.75*max_Act
     if (cpm->GetMatrixLevel(x, y) == 0) {
-      if (cpm->GetActLevel(x, y) > 0.075 * par.max_Act) {
+      if (cpm->GetActLevel(x, y) > 0.075 * par.cpm.max_Act) {
         double Act_neighourhood_product = 1;
         int nxp = 0;
         bool insufficient_act = false;
@@ -140,7 +140,7 @@ void PDE::MILayerCA(int l, double value, CellularPotts *cpm, Dish *dish) {
             if (cpm->Sigma(x + i1, y + i2) >= 0 &&
                 cpm->Sigma(x + i1, y + i2) == cpm->Sigma(x, y)) {
               double current_act = cpm->GetActLevel(x + i1, y + i2);
-              insufficient_act = (current_act < 0.075 * par.max_Act);
+              insufficient_act = (current_act < 0.075 * par.cpm.max_Act);
               if (insufficient_act == true) {
                 break;
               }
@@ -152,8 +152,8 @@ void PDE::MILayerCA(int l, double value, CellularPotts *cpm, Dish *dish) {
         if (insufficient_act == false) {
           Act_neighourhood_product = pow(Act_neighourhood_product, 1. / nxp);
           double act_p =
-              par.spontaneous_p *
-              ((Act_neighourhood_product / par.max_Act > 0.75) ? 1 : 0);
+              par.cpm.spontaneous_p *
+              ((Act_neighourhood_product / par.cpm.max_Act > 0.75) ? 1 : 0);
           double rand_spon = rand() / double(RAND_MAX);
           if (rand_spon < act_p) {
             new_sigma = 1;
@@ -172,7 +172,7 @@ void PDE::MILayerCA(int l, double value, CellularPotts *cpm, Dish *dish) {
         if ((kp = cpm->GetMatrixLevel(xp, yp)) == 0) {
           // Make site part of adhesion complex if next to adhesion complex
           double random_double = rand() / double(RAND_MAX);
-          if (random_double < par.eden_p) {
+          if (random_double < par.cpm.eden_p) {
             cpm->matrix[xp][yp] = 1;
             cpm->getCell(sigma_c).IncrementAdhesiveArea(1);
           }
@@ -190,7 +190,7 @@ void PDE::MILayerCA(int l, double value, CellularPotts *cpm, Dish *dish) {
       if (young_neighbours > 0) {
         double rand_double = rand() / double(RAND_MAX);
         if (rand_double <
-            par.decay_p * young_neighbours * young_neighbours / 8.0) {
+            par.cpm.decay_p * young_neighbours * young_neighbours / 8.0) {
           new_sigma = 0;
         }
       }
@@ -241,7 +241,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

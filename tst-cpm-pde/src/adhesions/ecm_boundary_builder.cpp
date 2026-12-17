@@ -82,7 +82,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
             continue;
 
         const int material = ecm.bead_fiber_type(first);
-        const auto &parameters = ecm.params.fiber_type_parameters.at(material);
+        const auto &parameters = ecm.par.ecm.fiber_type_parameters.at(material);
 
         boundary.bond_types.emplace(
             material,
@@ -107,10 +107,10 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
             continue;
 
         const auto &type = ecm.crosslink_types.at(crosslink.crosslink_type_index);
-        const auto &parameters = ecm.params.crosslink_parameters.at(type.parameter_index);
+        const auto &parameters = ecm.par.ecm.crosslink_parameters.at(type.parameter_index);
 
         const int bond_type_id =
-            static_cast<int>(ecm.params.fiber_type_parameters.size()) +
+            static_cast<int>(ecm.par.ecm.fiber_type_parameters.size()) +
             crosslink.crosslink_type_index;
 
         boundary.bond_types.emplace(
@@ -138,7 +138,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
             continue;
 
         const int material = ecm.bead_fiber_type(angle[0]);
-        const auto &parameters = ecm.params.fiber_type_parameters.at(material);
+        const auto &parameters = ecm.par.ecm.fiber_type_parameters.at(material);
 
         // ECM input stores degrees; the CPM angle calculation uses radians.
         const double rest_angle =

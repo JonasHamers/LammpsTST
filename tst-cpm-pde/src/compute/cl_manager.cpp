@@ -17,10 +17,10 @@ int CLManager::make_context() {
     return 0;
   }
   std::cout << "num_plat" << num_plat << std::endl;
-  if (par.opencl_pref_platform < num_plat) {
-    platform = par.opencl_pref_platform;
+  if (par.pde.opencl_pref_platform < num_plat) {
+    platform = par.pde.opencl_pref_platform;
   } else {
-    std::cout << "Could not select platform: [" << par.opencl_pref_platform
+    std::cout << "Could not select platform: [" << par.pde.opencl_pref_platform
               << "]" << std::endl;
   }
   cl::Platform default_platform = all_platforms[platform];

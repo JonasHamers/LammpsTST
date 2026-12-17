@@ -58,17 +58,17 @@ using namespace std;
 Dish::Dish() {
   ConstructorBody();
 
-  if (par.load_mcds) {
-    ImportMultiCellDS(par.mcds_input);
+  if (par.run.load_mcds) {
+    ImportMultiCellDS(par.run.mcds_input);
   } else {
     // Initial cell distribution is defined by user in INIT {} block
-    CPM = new CellularPotts(&cell, par.sizex, par.sizey, par.midfield);
+    CPM = new CellularPotts(&cell, par.domain.sizex, par.domain.sizey, par.domain.midfield);
     io = new IO(*this);
 
-      if (par.n_chem) {
-          int sizex = par.sizex;
-          int sizey = par.sizey;
-          PDEfield = new PDE(par.n_chem, sizex, sizey);
+      if (par.pde.n_chem) {
+          int sizex = par.domain.sizex;
+          int sizey = par.domain.sizey;
+          PDEfield = new PDE(par.pde.n_chem, sizex, sizey);
       }
       
     Init();
@@ -99,7 +99,7 @@ Dish::~Dish() {
 void Dish::Plot(Graphics *g) {
     if (sizechange) {
         sizechange = false;
-        g->Resize(par.sizex * 2, par.sizey * 2);
+        g->Resize(par.domain.sizex * 2, par.domain.sizey * 2);
     }
     
     if (CPM) CPM->Plot(g);
@@ -207,12 +207,12 @@ int Dish::Time(void) const { return CPM->Time(); }
 void Dish::MeasureChemConcentrations(void) {
   // clear chemical concentrations
   for (vector<Cell>::iterator c = cell.begin(); c != cell.end(); c++) {
-    for (int ch = 0; ch < par.n_chem; ch++)
+    for (int ch = 0; ch < par.pde.n_chem; ch++)
       c->chem[ch] = 0.;
   }
 
   // calculate current ones
-  for (int ch = 0; ch < par.n_chem; ch++) {
+  for (int ch = 0; ch < par.pde.n_chem; ch++) {
     for (int i = 0; i < SizeX() * SizeY(); i++) {
       int cn = CPM->Sigma(0, i);
       if (cn >= 0)
@@ -221,7 +221,7 @@ void Dish::MeasureChemConcentrations(void) {
   }
 
   for (vector<Cell>::iterator c = cell.begin(); c != cell.end(); c++) {
-    for (int ch = 0; ch < par.n_chem; ch++)
+    for (int ch = 0; ch < par.pde.n_chem; ch++)
       c->chem[ch] /= (double)c->Area();
   }
 }
@@ -239,15 +239,15 @@ void Dish::ImportMultiCellDS(std::string const &fname) {
   MCDS_io mcds(par.ResolveInputPath(fname));
   mcds.process_cellshapes();
   mcds.lattice_from_vector();
-  par.sizex = mcds.get_size_x();
-  par.sizey = mcds.get_size_y();
+  par.domain.sizex = mcds.get_size_x();
+  par.domain.sizey = mcds.get_size_y();
   delete CPM;
-  CPM = new CellularPotts(&cell, par.sizex, par.sizey);
-  if (par.n_chem)
-    PDEfield = new PDE(par.n_chem, par.sizex, par.sizey);
+  CPM = new CellularPotts(&cell, par.domain.sizex, par.domain.sizey);
+  if (par.pde.n_chem)
+    PDEfield = new PDE(par.pde.n_chem, par.domain.sizex, par.domain.sizey);
   int **sigma = CPM->getSigma();
   int **lattice = mcds.get_lattice();
-  std::copy(*lattice, (*lattice) + (par.sizex * par.sizey), *sigma);
+  std::copy(*lattice, (*lattice) + (par.domain.sizex * par.domain.sizey), *sigma);
   for (auto iocell : *mcds.get_cells()) {
     MCDS_import_cell(&mcds, iocell.second.mcds_obj->ID());
   }
@@ -264,19 +264,19 @@ void Dish::ExportMultiCellDS(std::string const &fname) {
      // Write a bare filename to datadir, but respect an explicitly
      // specified relative or absolute path.
      if (!output_path.has_parent_path())
-       output_path = std::filesystem::path(par.datadir) / output_path;
+       output_path = std::filesystem::path(par.run.datadir) / output_path;
     
-  int **sigma = CPM->get_annealed_sigma(par.mcds_anneal_steps);
+  int **sigma = CPM->get_annealed_sigma(par.run.mcds_anneal_steps);
   MCDS_io mcds;
     
     
   for (vector<Cell>::iterator c = cell.begin() + 1; c != cell.end(); c++) {
     MCDS_export_cell(&mcds, &(*c));
   }
-  mcds.set_lattice(sigma, par.sizex, par.sizey);
-  mcds.set_unit_mult(par.dx);
+  mcds.set_lattice(sigma, par.domain.sizex, par.domain.sizey);
+  mcds.set_unit_mult(par.pde.dx);
   mcds.set_unit_name("micron");
-  mcds.denoise(par.mcds_denoise_steps);
+  mcds.denoise(par.run.mcds_denoise_steps);
   mcds.vector_from_lattice();
   mcds.finalize_cellshapes();
   mcds.add_metadata(par.ResolveInputPath("tst_metadata.xml"));
@@ -291,7 +291,7 @@ int Dish::SizeY(void) { return CPM->SizeY(); }
 
 #ifdef TST_WITH_LAMMPS_ECM
 void Dish::InitializeECM() {
-    if (par.ecm_parameter_file.empty()) {
+    if (par.ecm.fiber_type_parameters.empty()) {
         return;
     }
     
@@ -299,23 +299,23 @@ void Dish::InitializeECM() {
         throw std::logic_error("The ECM has already been initialized.");
     }
     
-    auto ecm = std::make_unique<ECM>(par.ResolveInputPath(par.ecm_parameter_file));
-    
-    if (ecm->params.sizez != 1 || ecm->params.sizex != par.sizex || ecm->params.sizey != par.sizey) {
-        throw std::invalid_argument("The ECM must be 2D and match the CPM grid dimensions");
+    if (par.domain.sizez != 1) {
+        throw std::invalid_argument("The combined CPM and ECM simulation requires sizez = 1");
     }
+
+    auto ecm = std::make_unique<ECM>(par);
     
-    ecm->prepare_simulation(true, par.ecm_settling_steps);
+    ecm->prepare_simulation(true, par.run.ecm_settling_steps);
     ecm->reset_timestep();
     ecm_ = std::move(ecm);
 }
 
 void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
-    if (par.combined_output_dir.empty()) return;
+    if (par.run.combined_output_dir.empty()) return;
     if (!ecm_ || !PDEfield || mmp_layer < 0 || lox_layer < 0 ||
         mmp_layer >= PDEfield->Layers() || lox_layer >= PDEfield->Layers())
         throw std::runtime_error("Combined snapshots require an ECM and MMP/LOX fields");
-    const std::filesystem::path dir(par.combined_output_dir);
+    const std::filesystem::path dir(par.run.combined_output_dir);
     std::filesystem::create_directories(dir);
     const std::string stem = "step_" + std::to_string(step);
     ecm_->write_snapshot((dir / (stem + ".data")).string());
@@ -330,8 +330,8 @@ void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
     mmp.exceptions(std::ios::failbit | std::ios::badbit);
     lox.exceptions(std::ios::failbit | std::ios::badbit);
     mmp.precision(17); lox.precision(17);
-    for (int x = 0; x < par.sizex; ++x) {
-        for (int y = 0; y < par.sizey; ++y) {
+    for (int x = 0; x < par.domain.sizex; ++x) {
+        for (int y = 0; y < par.domain.sizey; ++y) {
             cells << CPM->Sigma(x, y) << ' ';
             mmp << PDEfield->get_PDEvars(mmp_layer, x, y) << ' ';
             lox << PDEfield->get_PDEvars(lox_layer, x, y) << ' ';
@@ -342,7 +342,7 @@ void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
 
 void Dish::AdvanceECM() {
     if (ecm_) {
-        ecm_->run_steps(par.ecm_steps_per_mcs);
+        ecm_->run_steps(par.run.ecm_steps_per_mcs);
     }
 }
 
@@ -358,7 +358,7 @@ void Dish::UpdateECMCrosslinks(int mmp_layer, int lox_layer) {
     }
     
     const auto sample_layer = [this](int layer, int x, int y) {
-        if (x < 0 || x >= par.sizex || y < 0 || y >= par.sizey) {
+        if (x < 0 || x >= par.domain.sizex || y < 0 || y >= par.domain.sizey) {
             return 0.0;
         }
         return static_cast<double>(PDEfield->get_PDEvars(layer, x, y));
@@ -372,7 +372,7 @@ void Dish::UpdateECMCrosslinks(int mmp_layer, int lox_layer) {
         return sample_layer(lox_layer, x, y);
     };
 
-    const double duration = par.ecm_remodeling_duration;
+    const double duration = par.run.ecm_remodeling_duration;
 
     // Select both changes before modifying the network.
     const auto to_create = ecm_->select_PDE_crosslinks_to_create(lox, duration);
@@ -437,7 +437,7 @@ void Dish::CreateInitialAdhesions() {
     if (!ecm_)
         throw std::logic_error("Cannot create adhesions without an ECM");
 
-    if (par.num_initial_adhesions < 0)
+    if (par.adhesions.num_initial_adhesions < 0)
         throw std::invalid_argument("num_initial_adhesions must be nonnegative");
 
     const auto pixels = adhesion_zone(*CPM);
@@ -448,10 +448,10 @@ void Dish::CreateInitialAdhesions() {
     };
 
     const std::size_t created =
-        ecm_->create_adhesions(in_zone, par.num_initial_adhesions);
+        ecm_->create_adhesions(in_zone, par.adhesions.num_initial_adhesions);
 
     std::cout << "Created " << created << " of "
-              << par.num_initial_adhesions
+              << par.adhesions.num_initial_adhesions
               << " requested initial adhesions" << std::endl;
 }
 

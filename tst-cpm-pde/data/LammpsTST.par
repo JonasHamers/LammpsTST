@@ -1,0 +1,138 @@
+##############################
+[domain]
+sizex = 200
+sizey = 200
+sizez = 1
+periodic_boundaries = false
+midfield = 1.0
+
+##############################
+[run]
+
+# timing and coupling
+mcs = 30000
+relaxation = 0
+ecm_settling_steps = 1000
+ecm_steps_per_mcs = 100
+ecm_remodeling_duration = 1.0
+
+# output and display
+storage_stride = 100
+graphics = false
+store = false
+colortable = default.ctb
+cont_color = 1, 0
+grad_color = 0, 1
+combined_output_dir = combined_run_20261209/frames
+
+##############################
+[cellular potts model]
+
+# initialization
+n_init_cells = 1
+size_init_cells = 40
+divisions = 0
+subfield = 1.0
+rseed = 3
+
+# copy energy and geometry
+T = 50
+target_area = 200
+target_length = 30
+lambda = 80
+lambda2 = 0
+Jtable = J.dat
+conn_diss = 2000
+border_energy = 100
+neighbours = 2
+
+# response to PDE
+chemotaxis = 0
+saturation = 0
+vecadherinknockout = true
+extensiononly = false
+
+# response to ACT
+lambda_Act = 120
+max_Act = 120
+
+##############################
+[adhesions]
+adhesions_enabled = true
+
+# initial placement
+num_initial_adhesions = 50
+adhesion_zone_radius = 10.0
+
+# movement and yielding
+adhesion_yielding = true
+adhesion_yielding_lambda = 10
+adhesion_extension_mechanism = sticky
+adhesion_displacement_selection = uniform
+adhesion_yielding_Nh = 1
+
+# size dynamics
+adhesion_integrin_N0 = 50
+ns_Nt = 1000
+ns_gamma = 1.0
+ns_d0 = 1.0
+ns_phi_s = 5.0
+ns_phi_c = 5.0
+ns_f_star = 1.0
+d_FA = 0.0
+
+# solver
+ns_dt = 0.001
+ns_T = 0.01
+
+##############################
+[reaction diffusion]
+
+# species and kinetics
+n_chem = 2
+chem_type = 0, 1
+init_conc = 0, 0
+diff_coeff = 1e-13, 3e-13
+decay_rate = 1.8e-4, 1.8e-4
+secr_rate = 1.8e-4, 1.8e-4
+
+# solver
+dx = 2e-6
+dt = 2
+pde_its = 15
+useopencl = false
+usecuda = false
+
+##############################
+[extracellular matrix]
+
+# fibers
+fiber1_count = 1000
+fiber1_length = 50
+fiber1_beads_per_fiber = 9
+fiber1_stretching_stiffness = 200
+fiber1_stretching_rest_length = 6.25
+fiber1_bending_stiffness = 200
+fiber1_bending_rest_angle = 180
+
+# crosslink-crosslink
+# inital_density, stiffness, max_distance, rest_length_step
+crosslink_pair_1_1 = 0.2, 200, 3.0, 0.3
+
+# crosslinks
+crosslink_max_per_bead = 1
+crosslink_formation_rate_constant = 4.0
+
+# brownian dynamics
+md_timestep = 0.01
+md_thermal_energy = 0.01
+md_drag_coefficient = 10
+
+# boundaries
+boundary_fix_all = 1
+boundary_fix_top = 0
+boundary_fix_bottom = 0
+
+# initalization and seed
+seed = 12345680
+data_file = fibers.data

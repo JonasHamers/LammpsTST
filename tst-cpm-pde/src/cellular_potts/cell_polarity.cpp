@@ -49,8 +49,8 @@ Vec2<double> CellPolarity::get()
         return {0.0, 0.0};
     }
     std::function<double(int)> kernel = [&](int time) {return 1.0;};
-    if (par.polarity_kernel == "exp") {
-        double rate = par.polarity_kernel_exp_rate;
+    if (par.cpm.polarity_kernel == "exp") {
+        double rate = par.cpm.polarity_kernel_exp_rate;
         kernel = [rate](int time) {
             return std::exp(-rate * time);
         };

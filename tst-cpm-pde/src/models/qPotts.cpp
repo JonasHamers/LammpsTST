@@ -46,7 +46,7 @@ INIT {
   try {
 
     // Define initial distribution of cells
-    CPM->GrowInCells(par.n_init_cells, par.size_init_cells, par.subfield);
+    CPM->GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, par.cpm.subfield);
     cerr << "About to RandomSigma\n";
     // CPM->RandomSigma(par.n_init_cells);
     cerr << "About to ConstructInitCells\n";
@@ -73,15 +73,15 @@ TIMESTEP {
       
     dish->CPM->PottsNeighbourMove(dish->PDEfield);
     // dish->CPM->AmoebaeMove(dish->PDEfield);
-    if (par.graphics && !(i % par.storage_stride)) {
+    if (par.run.graphics && !(i % par.run.storage_stride)) {
       // cerr << "Plot " << i << endl;
       plotter.Plot();
       info->Menu();
       // dish->CPM->SetBoundingBox();
     }
-    if (par.store && !(i % par.storage_stride)) {
+    if (par.run.store && !(i % par.run.storage_stride)) {
       char fname[200], fname_mcds[200];
-      snprintf(fname, 199, "%s/extend%05d.png", par.datadir.c_str(), i);
+      snprintf(fname, 199, "%s/extend%05d.png", par.run.datadir.c_str(), i);
       plotter.Plot();
       Write(fname);
     }
@@ -114,7 +114,7 @@ int main(int argc, char *argv[]) {
   extern Parameter par;
   try {
     par.Read(argv[1]);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
     start_graphics(argc, argv);
   } catch (const char *error) {
     std::cerr << error << std::endl;

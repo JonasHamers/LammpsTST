@@ -2,16 +2,14 @@
  * @brief Parameter loading, network construction, and coordination of engine/model operations.
  */
 #include "ecm.hpp"
-#include <map>
 #include <tuple>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <map>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <fstream>
@@ -22,182 +20,26 @@
 
 
 
-namespace {
+void ECM::validate_and_derive_parameters() {
+    par.ValidateECM();
 
-/**
- * @brief Remove leading and trailing whitespace from a parameter token.
- * @param s Text containing a parameter name or value.
- * @return Trimmed text, or an empty string when the input contains only whitespace.
- */
-std::string trim(const std::string &s) {
-    const auto first = s.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos)
-        return "";
-
-    const auto last = s.find_last_not_of(" \t\r\n");
-
-    return s.substr(first, last - first + 1);
-}
-
-}
-
-/**
- * @brief Load indexed fiber materials and global geometry, crosslink, and Brownian settings.
- * @param path Readable key = value parameter file.
- * @return No value.
- * @note Crosslink settings are required; missing keys throw before geometry generation.
- * @note Validates required geometry and all seven fields per type before allocating topology.
- */
-void ECM::load_ecm_parameters(const std::string &path) {
-    std::ifstream in(path);
-    if (!in)
-        throw std::runtime_error("Cannot open " + path);
-
-    // Keep indexed type fields together and track required global keys.
-    std::map<int, std::map<std::string, std::string>> fiberRaw;
-    std::set<std::string> providedKeys;
-    std::string line;
-    bool inCrosslinks = false;
-    bool foundCrosslinks = false;
-    while (std::getline(in, line)) {
-        const auto hash = line.find('#');
-        if (hash != std::string::npos) line = line.substr(0, hash);
-        line = trim(line);
-        if (line.empty()) continue;
-        if (line == "[crosslinks]") {
-            if (inCrosslinks || foundCrosslinks) throw std::invalid_argument("Duplicate [crosslinks] table");
-            inCrosslinks = foundCrosslinks = true;
-            continue;
-        }
-        if (line == "[/crosslinks]") {
-            if (!inCrosslinks) throw std::invalid_argument("Unexpected [/crosslinks]");
-            inCrosslinks = false;
-            continue;
-        }
-        if (inCrosslinks) {
-            CrosslinkParameters pair{};
-            std::istringstream row(line);
-            std::string extra;
-            if (!(row >> pair.material_a >> pair.material_b >> pair.initial_density >>
-                  pair.stiffness >> pair.max_distance >> pair.rest_length_step) || row >> extra)
-                throw std::invalid_argument("Expected crosslink row: material_a material_b initial_density stiffness max_distance rest_length_step");
-            --pair.material_a;
-            --pair.material_b;
-            if (pair.material_a > pair.material_b) std::swap(pair.material_a, pair.material_b);
-            params.crosslink_parameters.push_back(pair);
-            continue;
-        }
-        const auto eq = line.find('=');
-        if (eq == std::string::npos) throw std::invalid_argument("Expected key = value or table row: " + line);
-        const std::string key = trim(line.substr(0, eq));
-        const std::string value = trim(line.substr(eq + 1));
-        providedKeys.insert(key);
-
-        // Accept exactly the seven approved fields for each positive fiberN index.
-        if (key.rfind("fiber", 0) == 0) {
-            const auto underscore = key.find('_', 5);
-            const std::string indexText = key.substr(5, underscore == std::string::npos ? underscore : underscore - 5);
-            if (underscore == std::string::npos || indexText.empty() ||
-                !std::all_of(indexText.begin(), indexText.end(),
-                    [](unsigned char c) { return std::isdigit(c); }))
-                throw std::invalid_argument("Expected indexed fiberN_parameter, got: " + key);
-            const int index = std::stoi(indexText);
-            if (index < 1 || indexText != std::to_string(index))
-                throw std::invalid_argument("Fiber indices must be positive canonical integers: " + key);
-            const std::string field = key.substr(underscore + 1);
-            const std::set<std::string> allowed{
-                "count", "length", "beads_per_fiber", "stretching_stiffness",
-                "stretching_rest_length", "bending_stiffness", "bending_rest_angle"
-            };
-            if (allowed.count(field) == 0)
-                throw std::invalid_argument("Unknown fiber parameter: " + key);
-            if (!fiberRaw[index].emplace(field, value).second)
-                throw std::invalid_argument("Duplicate fiber parameter: " + key);
-        }
-        else if (key == "sizex") params.sizex = std::stoi(value);
-        else if (key == "sizey") params.sizey = std::stoi(value);
-        else if (key == "sizez") params.sizez = std::stoi(value);
-        else if (key == "seed") params.seed = std::stoul(value);
-        else if (key == "data_file") params.data_file = value;
-        else if (key == "crosslink_formation_rate_constant") params.crosslink_formation_rate_constant = std::stod(value);
-        else if (key == "md_timestep") params.md_timestep = std::stod(value);
-        else if (key == "md_thermal_energy") params.md_thermal_energy = std::stod(value);
-        else if (key == "md_drag_coefficient") params.md_drag_coefficient = std::stod(value);
-        else if (key == "boundary_fix_all") params.boundary_fix_all = std::stoi(value) != 0;
-        else if (key == "boundary_fix_bottom") params.boundary_fix_bottom = std::stoi(value) != 0;
-        else if (key == "boundary_fix_top") params.boundary_fix_top = std::stoi(value) != 0;
-        else if (key == "crosslink_max_per_bead") params.crosslink_max_per_bead = std::stoi(value);
-        else if (key == "crosslink_bin_size") (void)std::stod(value); // Legacy input, unused.
-        else throw std::invalid_argument("Unknown parameter: " + key);
-    }
-
-    if (inCrosslinks || !foundCrosslinks)
-        throw std::invalid_argument("A closed [crosslinks] ... [/crosslinks] table is required (it may be empty)");
-    for (const char *key : {"crosslink_max_per_bead", "crosslink_formation_rate_constant"}) {
-        if (providedKeys.count(key) == 0)
-            throw std::invalid_argument(std::string("Missing required crosslink parameter: ") + key);
-    }
-    if (params.crosslink_max_per_bead < 0 ||
-        !std::isfinite(params.crosslink_formation_rate_constant) || params.crosslink_formation_rate_constant < 0 ||
-        !std::isfinite(params.md_timestep) || params.md_timestep <= 0 ||
-        !std::isfinite(params.md_thermal_energy) || params.md_thermal_energy < 0 ||
-        !std::isfinite(params.md_drag_coefficient) || params.md_drag_coefficient <= 0)
-        throw std::invalid_argument("Invalid crosslink cap/rate or Brownian settings");
-
-    // Check geometry before deriving dimensions or allocating any topology.
-    for (const char *key : {"sizex", "sizey", "sizez", "seed", "data_file"}) {
-        if (providedKeys.count(key) == 0)
-            throw std::invalid_argument(std::string("Missing required parameter: ") + key);
-    }
-    if (params.sizex <= 0 || params.sizey <= 0 || params.sizez <= 0 || params.data_file.empty())
-        throw std::invalid_argument("Domain sizes and data_file must be nonempty and positive");
-    if (fiberRaw.empty())
+    if (par.ecm.fiber_type_parameters.empty())
         throw std::invalid_argument("Define at least one complete fiber1_* type");
 
-    const std::array<const char *, 7> requiredFiberFields{
-        "count", "length", "beads_per_fiber", "stretching_stiffness",
-        "stretching_rest_length", "bending_stiffness", "bending_rest_angle"
-    };
-    params.fiber_count = 0;
+    geometry_.fiber_count = 0;
     double longestFiber = 0.0;
     long long totalBeads = 0;
     long long totalBonds = 0;
     long long totalAngles = 0;
-    for (const auto &entry : fiberRaw) {
-        const int index = entry.first;
-        const auto &raw = entry.second;
-        if (index != static_cast<int>(params.fiber_type_parameters.size() + 1))
-            throw std::invalid_argument("Fiber type indices must be contiguous from fiber1");
-        for (const char *field : requiredFiberFields) {
-            if (raw.count(field) == 0)
-                throw std::invalid_argument("Missing required parameter: fiber" + std::to_string(index) + "_" + field);
-        }
-
-        // Parse integer counts strictly; validate all seven material properties.
-        /**
-         * @brief Parse one integer-valued field of the current fiber type.
-         * @param field Name of a required count field.
-         * @return Integer value; throws when trailing characters remain.
-         */
-        const auto integer = [&](const char *field) {
-            std::size_t consumed = 0;
-            const int result = std::stoi(raw.at(field), &consumed);
-            if (consumed != raw.at(field).size())
-                throw std::invalid_argument("Fiber count and beads_per_fiber must be integers");
-            return result;
-        };
-        FiberTypeParameters type{
-            integer("count"), std::stod(raw.at("length")), integer("beads_per_fiber"),
-            std::stod(raw.at("stretching_stiffness")), std::stod(raw.at("stretching_rest_length")),
-            std::stod(raw.at("bending_stiffness")), std::stod(raw.at("bending_rest_angle"))
-        };
+    for (std::size_t material = 0; material < par.ecm.fiber_type_parameters.size(); ++material) {
+        const auto &type = par.ecm.fiber_type_parameters[material];
         if (type.count < 0 || type.beads_per_fiber < 2 ||
             !std::isfinite(type.length) || type.length <= 0 ||
             !std::isfinite(type.stretching_stiffness) || type.stretching_stiffness < 0 ||
             !std::isfinite(type.stretching_rest_length) || type.stretching_rest_length <= 0 ||
             !std::isfinite(type.bending_stiffness) || type.bending_stiffness < 0 ||
             !std::isfinite(type.bending_rest_angle) || type.bending_rest_angle <= 0 || type.bending_rest_angle > 180)
-            throw std::invalid_argument("Invalid geometry or mechanics for fiber" + std::to_string(index));
+            throw std::invalid_argument("Invalid geometry or mechanics for fiber" + std::to_string(material + 1));
 
         totalBeads += static_cast<long long>(type.count) * type.beads_per_fiber;
         totalBonds += static_cast<long long>(type.count) * (type.beads_per_fiber - 1);
@@ -205,18 +47,17 @@ void ECM::load_ecm_parameters(const std::string &path) {
         if (totalBeads > std::numeric_limits<int>::max() ||
             totalBonds > std::numeric_limits<int>::max() || totalAngles > std::numeric_limits<int>::max())
             throw std::invalid_argument("Fiber topology exceeds supported integer IDs");
-        params.fiber_count += type.count;
+        geometry_.fiber_count += type.count;
         longestFiber = std::max(longestFiber, type.length);
-        params.fiber_type_parameters.push_back(type);
     }
-    if (params.fiber_count == 0)
+    if (geometry_.fiber_count == 0)
         throw std::invalid_argument("At least one fiber must be requested");
 
     // Validate material-pair rows before registering any LAMMPS interaction types.
     std::set<std::array<int, 2>> enabledPairs;
-    long long registrySize = params.fiber_type_parameters.size();
-    for (const auto &pair : params.crosslink_parameters) {
-        if (pair.material_a < 0 || pair.material_b >= static_cast<int>(params.fiber_type_parameters.size()) ||
+    long long registrySize = par.ecm.fiber_type_parameters.size();
+    for (const auto &pair : par.ecm.crosslink_parameters) {
+        if (pair.material_a < 0 || pair.material_a > pair.material_b || pair.material_b >= static_cast<int>(par.ecm.fiber_type_parameters.size()) ||
             !std::isfinite(pair.initial_density) || pair.initial_density < 0 ||
             !std::isfinite(pair.stiffness) || pair.stiffness < 0 ||
             !std::isfinite(pair.max_distance) || pair.max_distance <= 0 ||
@@ -232,25 +73,21 @@ void ECM::load_ecm_parameters(const std::string &path) {
     }
 
     // Extend by the longest contour length so every generated fiber fits initially.
-    params.edge_extension = std::ceil(longestFiber);
+    geometry_.edge_extension = std::ceil(longestFiber);
     /**
      * @brief Add boundary strips to one interior dimension with an integer-range check.
      * @param interior Positive interior length in grid cells.
      * @return Extended length in grid cells.
      */
     const auto extended = [&](int interior) {
-        const double length = interior + 2.0 * params.edge_extension;
+        const double length = interior + 2.0 * geometry_.edge_extension;
         if (length > std::numeric_limits<int>::max())
             throw std::invalid_argument("Extended domain exceeds supported grid dimensions");
         return static_cast<int>(length);
     };
-    params.sizex_extended = extended(params.sizex);
-    params.sizey_extended = extended(params.sizey);
-    params.sizez_extended = params.sizez == 1 ? 1 : extended(params.sizez);
-    params.mass = 1.0;
-    box = {static_cast<double>(params.sizex_extended),
-           static_cast<double>(params.sizey_extended),
-           static_cast<double>(params.sizez_extended)};
+    geometry_.sizex_extended = extended(par.domain.sizex);
+    geometry_.sizey_extended = extended(par.domain.sizey);
+    geometry_.sizez_extended = par.domain.sizez == 1 ? 1 : extended(par.domain.sizez);
 }
 
 /**
@@ -263,16 +100,16 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
     const double x_min = 0.0;
     const double y_min = 0.0;
     const double z_min = 0.0;
-    const double x_max = params.sizex;
-    const double y_max = params.sizey;
-    const double z_max = params.sizez;
+    const double x_max = par.domain.sizex;
+    const double y_max = par.domain.sizey;
+    const double z_max = par.domain.sizez;
 
     // Apply individual top/bottom flags or the full exterior-strip policy.
-    if (!params.boundary_fix_all)
-        return (params.boundary_fix_bottom && pos.y < y_min) ||
-               (params.boundary_fix_top && pos.y > y_max);
+    if (!par.ecm.boundary_fix_all)
+        return (par.ecm.boundary_fix_bottom && pos.y < y_min) ||
+               (par.ecm.boundary_fix_top && pos.y > y_max);
 
-    if (params.sizez != 1.0)
+    if (par.domain.sizez != 1.0)
         return pos.x < x_min || pos.x > x_max ||
                pos.y < y_min || pos.y > y_max ||
                pos.z < z_min || pos.z > z_max;
@@ -287,8 +124,8 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
  */
 std::vector<Vec3> ECM::sample_fiber2D(const FiberTypeParameters &type, std::mt19937 &rng) {
     // Prepare the independent geometry distributions
-    std::uniform_real_distribution<double> x_dist(0.0, params.sizex);
-    std::uniform_real_distribution<double> y_dist(0.0, params.sizey);
+    std::uniform_real_distribution<double> x_dist(0.0, par.domain.sizex);
+    std::uniform_real_distribution<double> y_dist(0.0, par.domain.sizey);
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
     
     // Bead spacing
@@ -330,9 +167,9 @@ std::vector<Vec3> ECM::sample_fiber3D(const FiberTypeParameters &type, std::mt19
     };
     
     // Prepare the independent geometry distributions
-    std::uniform_real_distribution<double> x_dist(0.0, params.sizex);
-    std::uniform_real_distribution<double> y_dist(0.0, params.sizey);
-    std::uniform_real_distribution<double> z_dist(0.0, params.sizez);
+    std::uniform_real_distribution<double> x_dist(0.0, par.domain.sizex);
+    std::uniform_real_distribution<double> y_dist(0.0, par.domain.sizey);
+    std::uniform_real_distribution<double> z_dist(0.0, par.domain.sizez);
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
     std::uniform_real_distribution<double> cos_theta_dist(-1.0, 1.0);
     
@@ -411,29 +248,29 @@ std::vector<Vec3> ECM::sample_fiber3D(const FiberTypeParameters &type, std::mt19
  */
 void ECM::build_ecm() {
     // Prepare independent geometry distributions for the selected dimension.
-    std::mt19937 rng(params.seed);
+    std::mt19937 rng(par.ecm.seed);
 
     // Reserve parallel arrays whose entries share zero-based bead indices.
     std::size_t totalBeads = 0;
-    for (const auto &type : params.fiber_type_parameters)
+    for (const auto &type : par.ecm.fiber_type_parameters)
         totalBeads += static_cast<std::size_t>(type.count) * type.beads_per_fiber;
     bead_lammps_ids.reserve(totalBeads);
     initial_bead_positions.reserve(totalBeads);
     bead_fiber_indices.reserve(totalBeads);
-    fiber_type_indices.reserve(params.fiber_count);
+    fiber_type_indices.reserve(geometry_.fiber_count);
     bead_is_frozen.reserve(totalBeads);
     bead_is_adhesion.reserve(totalBeads);
 
     int fiber = 0;
-    for (std::size_t typeIndex = 0; typeIndex < params.fiber_type_parameters.size(); ++typeIndex) {
-        const auto &type = params.fiber_type_parameters[typeIndex];
+    for (std::size_t typeIndex = 0; typeIndex < par.ecm.fiber_type_parameters.size(); ++typeIndex) {
+        const auto &type = par.ecm.fiber_type_parameters[typeIndex];
         
         // Sample a fiber origin and orientation, then place equally spaced beads.
         for (int f = 0; f < type.count; ++f, ++fiber) {
             fiber_type_indices.push_back(static_cast<int>(typeIndex));
             
             std::vector<Vec3> fiber_bead_positions;
-            if (params.sizez != 1.0) {
+            if (par.domain.sizez != 1.0) {
                 fiber_bead_positions = sample_fiber3D(type, rng);
             }
             else {
@@ -460,22 +297,16 @@ void ECM::build_ecm() {
     }
 }
 
-/**
- * @brief Load parameters, build initial topology, and open the LAMMPS simulation.
- * @param params_file Path to indexed fiber settings, shared settings, and a crosslink pair table.
- * @note Overwrites params.data_file; construction throws on loading, sampling, or setup failure.
- */
-ECM::ECM(const std::string &params_file) {
-    // All physical settings remain in params; model and engine borrow them as needed.
-    load_ecm_parameters(params_file);
-    crosslink_model = std::make_unique<CrosslinkModel>(params.seed);
-    adhesion_model = std::make_unique<AdhesionModel>(params.seed);
+ECM::ECM(const SimulationParameters &settings) : par(settings) {
+    validate_and_derive_parameters();
+    crosslink_model = std::make_unique<CrosslinkModel>(par.ecm.seed);
+    adhesion_model = std::make_unique<AdhesionModel>(par.ecm.seed);
     build_ecm();
     bead_index_by_id.reserve(bead_lammps_ids.size());
     for (std::size_t i = 0; i < bead_lammps_ids.size(); ++i)
         bead_index_by_id.emplace(bead_lammps_ids[i], i);
     create_initial_crosslinks();
-    if (!engine.initialize(params, network_view()))
+    if (!engine.initialize(par, network_view()))
         throw std::runtime_error("LAMMPS setup failed");
 }
 
@@ -487,20 +318,20 @@ ECM::ECM(const std::string &params_file) {
 ECMNetworkView ECM::network_view() const {
     return {bead_lammps_ids, initial_bead_positions, bead_fiber_indices, fiber_type_indices,
             bead_is_frozen, fiber_stretching_pairs, fiber_bending_triplets,
-            crosslinks, crosslink_types, box};
+            crosslinks, crosslink_types, geometry_};
 }
 
 /**
  * @brief Register material-pair bins and select each pair's initial density target.
  * @return No value.
- * @note Uses params and initial coordinates; types are needed even when initial density is zero.
+ * @note Uses par and initial coordinates; types are needed even when initial density is zero.
  */
 void ECM::create_initial_crosslinks() {
     // Registry entries reference pair/bin identities; coefficients are never duplicated.
-    for (std::size_t pair = 0; pair < params.crosslink_parameters.size(); ++pair)
-        for (int bin = 0; bin < crosslink_bin_count(params.crosslink_parameters[pair]); ++bin)
+    for (std::size_t pair = 0; pair < par.ecm.crosslink_parameters.size(); ++pair)
+        for (int bin = 0; bin < crosslink_bin_count(par.ecm.crosslink_parameters[pair]); ++bin)
             crosslink_types.push_back({static_cast<int>(pair), bin});
-    crosslinks = crosslink_model->select_initial_crosslinks(params, network_view());
+    crosslinks = crosslink_model->select_initial_crosslinks(par, network_view());
 }
 
 /**
@@ -511,9 +342,9 @@ void ECM::create_initial_crosslinks() {
  * @note Call once after construction; false preserves the minimization-only workflow.
  */
 void ECM::prepare_simulation(bool brownian, int settling_steps) {
-    engine.configure_mechanics(params, crosslink_types);
+    engine.configure_mechanics(par, crosslink_types);
     if (brownian) {
-        engine.configure_brownian(params);
+        engine.configure_brownian(par);
         engine.run_steps(settling_steps);
     }
     engine.minimize();
@@ -573,7 +404,7 @@ void ECM::create_crosslink(Crosslink crosslink) {
 void ECM::create_crosslinks(const std::vector<Crosslink> &accepted) {
     if (accepted.empty()) return;
     crosslinks.reserve(crosslinks.size() + accepted.size());
-    engine.add_bonds(accepted, bead_lammps_ids, params.fiber_type_parameters.size(),
+    engine.add_bonds(accepted, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
         [this](const Crosslink &bond) { crosslinks.push_back(bond); });
 }
 
@@ -582,7 +413,7 @@ void ECM::create_crosslinks(const std::vector<Crosslink> &accepted) {
  * @param concentrations Finite nonnegative LOX values indexed [x][y] over the extended unit-cell grid.
  * @param mdTimePerCycle Elapsed MD time, timestep multiplied by steps per cycle.
  * @return No value.
- * @note Uses params.crosslink_formation_rate_constant, supplied by the parameter file.
+ * @note Uses par.ecm.crosslink_formation_rate_constant, supplied by the parameter file.
  * @note Samples floor(in-domain beads / 2) trials using live positions, including frozen beads.
  * @note Cell lookup uses floor(position); call between completed LAMMPS commands.
  * @note Partial successful insertions remain if a later insertion fails.
@@ -597,7 +428,7 @@ void ECM::create_PDE_crosslinks(const ConcentrationSampler2D &concentrations,
  * @param concentrations Finite nonnegative LOX values indexed [x][y][z] over the extended unit-cell grid.
  * @param mdTimePerCycle Elapsed MD time for one coupling cycle.
  * @return No value.
- * @note Uses params.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
+ * @note Uses par.ecm.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
  */
 void ECM::create_PDE_crosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations,
                                double mdTimePerCycle) {
@@ -607,7 +438,7 @@ void ECM::create_PDE_crosslinks(const std::vector<std::vector<std::vector<double
 std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
     const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
     return crosslink_model->select_PDE_crosslinks(
-        concentrations, mdTimePerCycle, params, network_view(),
+        concentrations, mdTimePerCycle, par, network_view(),
         [this](std::vector<Vec3> &positions) {
             engine.read_positions(bead_lammps_ids, positions, true);
         });
@@ -616,7 +447,7 @@ std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
 std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
     const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
     return crosslink_model->select_PDE_crosslinks(
-        concentrations, mdTimePerCycle, params, network_view(),
+        concentrations, mdTimePerCycle, par, network_view(),
         [this](std::vector<Vec3> &positions) {
             engine.read_positions(bead_lammps_ids, positions, false);
         });
@@ -625,7 +456,7 @@ std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
 std::vector<Crosslink> ECM::select_PDE_crosslinks_to_delete(
     const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
     return crosslink_model->select_PDE_crosslinks_to_delete(
-        concentrations, mdTimePerCycle, params, network_view(),
+        concentrations, mdTimePerCycle, par, network_view(),
         [this](std::vector<Vec3> &positions) {
             engine.read_positions(bead_lammps_ids, positions, true);
         });
@@ -634,7 +465,7 @@ std::vector<Crosslink> ECM::select_PDE_crosslinks_to_delete(
 std::vector<Crosslink> ECM::select_PDE_crosslinks_to_delete(
     const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
     return crosslink_model->select_PDE_crosslinks_to_delete(
-        concentrations, mdTimePerCycle, params, network_view(),
+        concentrations, mdTimePerCycle, par, network_view(),
         [this](std::vector<Vec3> &positions) {
             engine.read_positions(bead_lammps_ids, positions, false);
         });
@@ -679,7 +510,7 @@ void ECM::delete_crosslinks(const std::vector<Crosslink> &selected) {
     // Keep the deletion list stable while modifying the network records.
     const std::vector<Crosslink> to_remove = selected;
     
-    engine.remove_bonds(to_remove, bead_lammps_ids, params.fiber_type_parameters.size(),
+    engine.remove_bonds(to_remove, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
         [this](const Crosslink &removed) {
             // Find the matching endpoints and reigstered crosslink type.
             const auto match = std::find_if(crosslinks.begin(), crosslinks.end(),

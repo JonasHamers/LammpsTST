@@ -71,14 +71,14 @@ std::unique_ptr<Instance> instance;
 INIT {
     try {
         // Define initial distribution of cells
-        CPM->GrowInCells(par.n_init_cells, par.size_init_cells, par.subfield);
+        CPM->GrowInCells(par.cpm.n_init_cells, par.cpm.size_init_cells, par.cpm.subfield);
         CPM->ConstructInitCells(*this);
 
         // If we have only one big cell and divide it a few times
         // we start with a nice initial clump of cells.
         //
         // The behavior can be changed in the parameter file.
-        for (int i = 0; i < par.divisions; i++) {
+        for (int i = 0; i < par.cpm.divisions; i++) {
             CPM->DivideCells();
         }
 
@@ -130,7 +130,7 @@ TIMESTEP {
             // request creation of initial adhesions
             auto adh_zone = adhesion_zone(*(dish->CPM));
             interactions.change_type_in_area.change_area = adh_zone;
-            interactions.change_type_in_area.num_particles = par.num_initial_adhesions;
+            interactions.change_type_in_area.num_particles = par.adhesions.num_initial_adhesions;
             interactions.change_type_in_area.from_type = ParticleType::free;
             interactions.change_type_in_area.to_type = ParticleType::adhesion;
         } else {
@@ -161,15 +161,15 @@ TIMESTEP {
 
         dish->CPM->ResetCellECMInteractions();
 
-        if (i >= par.relaxation) {
-            if (par.useopencl) {
+        if (i >= par.run.relaxation) {
+            if (par.pde.useopencl) {
             #ifdef CL_PDE
-                PROFILE(opencl_diff, dish->PDEfield->SecreteAndDiffuseCL(dish->CPM, par.pde_its);)
+                PROFILE(opencl_diff, dish->PDEfield->SecreteAndDiffuseCL(dish->CPM, par.pde.pde_its);)
             #else
                 std::cerr << "OpenCL is not installed!\n";
             #endif
             } else {
-                for (int r = 0; r < par.pde_its; r++) {
+                for (int r = 0; r < par.pde.pde_its; r++) {
                     dish->PDEfield->Secrete(dish->CPM);
                     dish->PDEfield->Diffuse(1);
                 }
@@ -207,7 +207,7 @@ TIMESTEP {
         
         PROFILE(amoebamove, dish->CPM->AmoebaeMove(dish->PDEfield);)
 
-        if (par.adhesion_yielding)
+        if (par.adhesions.adhesion_yielding)
          dish->CPM->MoveAdhesions();
 
         if (instance->is_connected("state_out")) {
@@ -244,7 +244,7 @@ TIMESTEP {
             }
         }
 
-        if (par.graphics && !(i % par.storage_stride)) {
+        if (par.run.graphics && !(i % par.run.storage_stride)) {
             PROFILE(all_plots, plotter.Plot();)
             char title[400];
             snprintf(title, 399, "CellularPotts: %.2f hr", dish->PDEfield->TheTime() / 3600);
@@ -266,15 +266,15 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x,
                          int y) {}
 
 void PDE::Secrete(CellularPotts *cpm) {
-    const double dt = par.dt;
+    const double dt = par.pde.dt;
     for (int x = 0; x < sizex; x++) {
         for (int y = 0; y < sizey; y++) {
             // inside cells
             if (cpm->Sigma(x, y)) {
-                PDEvars[0][x][y] += par.secr_rate[0] * dt;
+                PDEvars[0][x][y] += par.pde.secr_rate[0] * dt;
             } else {
                 // outside cells
-                PDEvars[0][x][y] -= par.decay_rate[0] * dt * PDEvars[0][x][y];
+                PDEvars[0][x][y] -= par.pde.decay_rate[0] * dt * PDEvars[0][x][y];
             }
         }
     }
@@ -305,7 +305,7 @@ int main(int argc, char *argv[]) {
 
     instance->reuse_instance();
     set_parameters_from_settings(*instance);
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
 
     try {
         start_graphics(argc, argv);

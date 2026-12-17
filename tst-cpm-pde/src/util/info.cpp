@@ -59,10 +59,10 @@ void Info::Menu() {
     switch (key) {
     case 'M': {
       extern Parameter par;
-      *os << "lambda = " << par.lambda << endl;
+      *os << "lambda = " << par.cpm.lambda << endl;
       *os << "lambda = ";
-      ReadDouble(stdin, &par.lambda);
-      *os << "lambda = " << par.lambda << endl;
+      ReadDouble(stdin, &par.cpm.lambda);
+      *os << "lambda = " << par.cpm.lambda << endl;
     } break;
 
     case 'A': {
@@ -106,13 +106,13 @@ void Info::Menu() {
     } break;
     case 'L': {
       extern Parameter par;
-      *os << "lambda = " << par.lambda << ", new lambda? \n";
-      ReadDouble(stdin, &par.lambda);
-      *os << "lambda = " << par.lambda << "\n";
+      *os << "lambda = " << par.cpm.lambda << ", new lambda? \n";
+      ReadDouble(stdin, &par.cpm.lambda);
+      *os << "lambda = " << par.cpm.lambda << "\n";
     } break;
     case 'S': {
-      cout << "Saving to: " << par.mcds_output << endl;
-      dish->ExportMultiCellDS(par.mcds_output);
+      cout << "Saving to: " << par.run.mcds_output << endl;
+      dish->ExportMultiCellDS(par.run.mcds_output);
     } break;
     case 'O': {
       printf("Click cell to dump... Click Medium to quit.\n");
@@ -139,7 +139,7 @@ void Info::Menu() {
       // dish->ClickCell(x/2,y/2);
       printf("Introducing cell at %d %d\n", x / 2, y / 2);
       int tumorcell =
-          dish->CPM->GrowInCells(1, par.size_init_cells, x / 2, y / 2, 0, 0);
+          dish->CPM->GrowInCells(1, par.cpm.size_init_cells, x / 2, y / 2, 0, 0);
       Cell &tcell = dish->CPM->AddCell(*dish);
       dish->CPM->MeasureCellSize(tcell);
 
@@ -232,7 +232,7 @@ void Info::set_unPaused() {
 
 // Write the center of mass to "out" based on the internal COMs
 void Info::WriteCOMsTorus(std::ostream &out) {
-  int cell_number = par.n_init_cells;
+  int cell_number = par.cpm.n_init_cells;
   static int t;
   for (int s = 1; s < cell_number + 1; s++) {
     double com_x = dish->getCell(s).getCenterX();
@@ -248,7 +248,7 @@ void Info::WriteCOMsTorus(std::ostream &out) {
 void Info::WriteAdhesionsLocationsPerCell(int cell_id, int field_id,
                                           std::ostream &out) {
   static int t = 0;
-  out << t * par.adhesion_storage_stride << ";";
+  out << t * par.adhesions.adhesion_storage_stride << ";";
   bool first = true;
   for (int x = 1; x < dish->SizeX() - 1; x++) {
     for (int y = 1; y < dish->SizeY() - 1; y++) {

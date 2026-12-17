@@ -243,8 +243,8 @@ void IO::CountSigma(std::ostream &os) {
   for (int i = 0; i < Cell::MaxSigma(); i++) {
     sum_sigma[i] = 0;
   }
-  for (int x = 1; x < par.sizex - 1; x++) {
-    for (int y = 1; y < par.sizey - 1; y++) {
+  for (int x = 1; x < par.domain.sizex - 1; x++) {
+    for (int y = 1; y < par.domain.sizey - 1; y++) {
       sum_sigma[dish->CPM->getSigma()[x][y]]++;
     }
   }
@@ -258,8 +258,8 @@ void IO::WriteContactInterfaces(void) {
   int RedRedSurface = 0;
   int RedYellowSurface = 0;
   int YellowYellowSurface = 0;
-  for (int x = 1; x < par.sizex - 1; x++)
-    for (int y = 1; y < par.sizey - 1; y++) {
+  for (int x = 1; x < par.domain.sizex - 1; x++)
+    for (int y = 1; y < par.domain.sizey - 1; y++) {
       for (int i = 1; i <= 4; i++) {
         int x2, y2;
         x2 = x + dish->CPM->getNbhx(i);
@@ -297,7 +297,7 @@ void IO::WriteConfiguration(char *write_loc) {
   json Configuration;
   // Convert sigmafield to vector
   int *sigmafieldarray = dish->CPM->getSigma()[0];
-  int size = par.sizex * par.sizey;
+  int size = par.domain.sizex * par.domain.sizey;
   vector<int> sigmafieldvector(sigmafieldarray, sigmafieldarray + size);
   // Write sigmafield to json
   Configuration["sigma"] = sigmafieldvector;
@@ -321,14 +321,14 @@ void IO::WriteConfiguration(char *write_loc) {
 
 void IO::ReadConfiguration(void) {
     std::string configuration_path =
-        par.ResolveInputPath(par.initial_configuration_file);
+        par.ResolveInputPath(par.cpm.initial_configuration_file);
     ifstream f(configuration_path);
     
   json Configuration = json::parse(f);
 
   /* Fill CA plane with imported configuration */
   {
-    for (int i = 0; i < par.sizex * par.sizey; i++)
+    for (int i = 0; i < par.domain.sizex * par.domain.sizey; i++)
       dish->CPM->getSigma()[0][i] = Configuration["sigma"][i];
   }
 

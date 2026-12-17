@@ -30,8 +30,8 @@ void DivideCells(std::vector<bool> which_cells, std::vector<Cell> &cells,
 
     std::vector<CellToDivide> division_flags(cells.size());
 
-    for (int i = 0; i < par.sizex; i++)
-        for (int j = 0; j < par.sizey; j++)
+    for (int i = 0; i < par.domain.sizex; i++)
+        for (int j = 0; j < par.domain.sizey; j++)
         {
             auto spin = sigma[i][j];
             if (spin <= 0 || !which_cells[spin])

@@ -23,9 +23,14 @@ LIBS = -L$(LAMMPS_DIR)/lib $(LAMMPS_LIB) -Wl,-rpath,$(LAMMPS_DIR)/lib
 # Expose the convenience build target.
 lammpsecm: run_fibers
 
-# Rebuild when any project C++ source or header changes.
-run_fibers: run_simulation.cpp ecm.cpp crosslinks.cpp lammps_engine.cpp lammps_bond_deletion.cpp ecm.hpp crosslinks.hpp lammps_engine.hpp lammps_bond_deletion.hpp ecm_types.hpp Vec3.hpp
-	$(CXX) $(CXXFLAGS) $(INCLUDES) run_simulation.cpp ecm.cpp crosslinks.cpp lammps_engine.cpp lammps_bond_deletion.cpp $(LIBS) -o $@
+PARAMETER_DIR = tst-cpm-pde/src/parameters
+FIBER_SOURCES = run_simulation.cpp ecm.cpp crosslinks.cpp adhesions.cpp lammps_engine.cpp lammps_bond_deletion.cpp \
+    $(PARAMETER_DIR)/parameter.cpp $(PARAMETER_DIR)/parameter_file.cpp
+FIBER_HEADERS = ecm.hpp crosslinks.hpp adhesions.hpp lammps_engine.hpp lammps_bond_deletion.hpp ecm_types.hpp Vec3.hpp \
+    $(wildcard $(PARAMETER_DIR)/*.hpp) $(PARAMETER_DIR)/parameter.tpp
+
+run_fibers: $(FIBER_SOURCES) $(FIBER_HEADERS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $(FIBER_SOURCES) $(LIBS) -o $@
 
 # Explicitly run the focused integration tests; not part of a normal build.
 test-lammps-delete: lammps_delete_tests/test_bond_deletion

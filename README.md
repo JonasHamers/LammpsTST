@@ -32,8 +32,7 @@ drives new crosslinks.
 | `run_simulation.cpp` | Select the experiment, request settling/minimization through ECM, generate the test field, and schedule coupling/output. |
 | `run_pde_test.py` | Launch the test driver, relay timing messages, and render each completed cycle. |
 | `plot_ecm.py` | Parse network output, draw bonds, and provide a standalone initial/minimized comparison. |
-| `params_pde_test.txt` | Retained optional copy of the Brownian test settings; select with `--params`. |
-| `params.txt` | Active configuration shared by the C++ driver and Python runner; `sizez` selects 2D or 3D. |
+| `tst-cpm-pde/data/LammpsTST.par` | Shared configuration for the combined run and standalone ECM driver. |
 | `Makefile`, `CMakeLists.txt` | Alternative terminal and Xcode build routes. |
 
 ## Control flow and ownership
@@ -44,11 +43,13 @@ output paths. Physical material/Brownian values still come from the parameter
 file. The driver calls ECM operations instead of constructing LAMMPS commands:
 
 ```cpp
-ECM ecm(paramsPath);
+Parameter par;
+par.Read(paramsPath);
+ECM ecm(par);
 ecm.prepare_simulation(true, 1000);
 ecm.reset_timestep();
 ecm.run_steps(100);
-ecm.create_PDE_crosslinks(field, ecm.params.md_timestep * 100);
+ecm.create_PDE_crosslinks(field, par.run.ecm_remodeling_duration);
 ecm.write_snapshot("frames/step_100.data");
 ```
 
@@ -59,7 +60,7 @@ conversion, data export, and batched special-neighbor rebuilds live in
 `lammps_engine.cpp`. Raw engine handles and arbitrary commands are no longer
 exposed by ECM.
 
-The crosslink model borrows `ECMParameters` and an `ECMNetworkView`. It owns
+The crosslink model borrows `SimulationParameters` and an `ECMNetworkView`. It owns
 only its persistent PDE random stream and a reusable paused-position buffer.
 Its position-reader callback is supplied by ECM and delegates to the engine;
 it is invoked after field validation and early-exit checks. The model returns
@@ -118,7 +119,7 @@ make lammpsecm
 .venv/bin/python run_pde_test.py --cycles 100 --output brownian_test
 ```
 
-The output directory must be new. The runner defaults to `params.txt`
+The output directory must be new. The runner defaults to `tst-cpm-pde/data/LammpsTST.par`
 and `run_fibers` beside the script. It accepts `--params`, `--binary`,
 `--cycles`, and `--output`; omitted `--cycles` defaults to 100.
 
@@ -127,13 +128,13 @@ Set `sizez = 1` for the existing 2D field-overlay plots. A value greater than
 same command runs either case. Choose a new output directory when retrying
 a failed run, for example `--output material_pair_test_3d_v2`.
 
-To select the retained 2D example explicitly:
+To select the planar test profile explicitly:
 
 ```sh
-.venv/bin/python run_pde_test.py --params params_pde_test.txt --cycles 100 --output planar_test
+.venv/bin/python run_pde_test.py --params tst-cpm-pde/data/cpm_ecm_smoke.par --cycles 100 --output planar_test
 ```
 
-The retained 2D example in `params_pde_test.txt` uses:
+The planar test profile uses:
 
 | Setting | Value |
 |---|---|
@@ -347,7 +348,7 @@ be added to obtain total wall time. A full output pipe can delay the driver.
 To save raw cycle snapshots without automatic rendering:
 
 ```sh
-./run_fibers params.txt --pde-test 100 frames
+./run_fibers tst-cpm-pde/data/LammpsTST.par --pde-test 100 frames
 ```
 
 ## Other workflows
@@ -356,10 +357,10 @@ For construction and minimization without production Brownian cycles:
 
 ```sh
 ./run_fibers
-./run_fibers myparams.txt
+./run_fibers myparams.par
 ```
 
-The first command reads the active `params.txt`. Without `--pde-test`, the driver only
+The first command reads `tst-cpm-pde/data/LammpsTST.par`. Without `--pde-test`, the driver only
 constructs and minimizes the network. Both commands write the initial data,
 logs, and minimized trajectory in the working directory.
 
@@ -379,7 +380,7 @@ cycle's own data file.
 
 Input files use `key = value` with optional `#` comments; unknown keys throw.
 Geometry, crosslink, boundary, and Brownian settings are documented in
-`ECMParameters` in `ecm_types.hpp`; each material is represented by
+`SimulationParameters` in `simulation_parameters.hpp`; each material is represented by
 `FiberTypeParameters`. Crosslink settings/records are declared in `crosslinks.hpp`.
 
 ### Fiber material settings
@@ -477,60 +478,31 @@ third-party packages in `.venv` and generated build/output files are excluded.
 
 ### Material-pair crosslink settings
 
-Each parameter file must contain one closed table, which may be empty to
-disable all crosslink formation. This is the supplied default:
+List enabled material pairs in the same `.par` file as the fiber types.
+A pair takes four values in order: initial density, physical spring stiffness,
+maximum formation distance, and rest-length step.
 
-```text
+```ini
+[extracellular matrix]
 crosslink_max_per_bead = 1
 crosslink_formation_rate_constant = 4.0
-
-[crosslinks]
-# material_a  material_b  initial_density  stiffness  max_distance  rest_length_step
-1             1           0.0              200.0      3.0           0.3
-[/crosslinks]
+crosslink_pair_1_1 = 0.2, 200.0, 3.0, 0.3
 ```
 
-For two materials, replace the table with, for example:
+Material IDs are one-based and refer to `fiber1_*`, `fiber2_*`, and so on.
+Every listed material needs a complete fiber definition. A mixed pair can
+be enabled with `crosslink_pair_1_2`. Each unordered pair may appear once,
+since `1_2` and `2_1` refer to the same pair. Unlisted pairs cannot form
+crosslinks. A listed pair with zero initial density can still form
+PDE-driven crosslinks.
 
-```text
-[crosslinks]
-# material_a  material_b  initial_density  stiffness  max_distance  rest_length_step
-1             1           0.1              200.0      3.0           0.3
-2             2           0.1              100.0      2.0           0.2
-# Add this row only if links between different materials should also be allowed:
-# 1           2           0.05             150.0      2.5           0.25
-[/crosslinks]
-```
-
-Material numbers refer to `fiber1_*`, `fiber2_*`, etc.; the complete fiber
-blocks must also be present. Each unordered pair may appear once: `1 2` and
-`2 1` identify the same pair. Unlisted pairs cannot form either initial or
-PDE-driven crosslinks. A listed pair with zero initial density is still
-enabled for PDE formation.
-
-| Column | Meaning |
-|---|---|
-| `material_a`, `material_b` | One-based endpoint fiber material numbers. |
-| `initial_density` | Initial bonds per material bead for like pairs, or per combined material beads for unlike pairs. |
-| `stiffness` | Nonnegative physical crosslink stiffness; LAMMPS uses half this value. |
-| `max_distance` | Positive maximum bead separation at formation; also sets the distance probability weight. |
-| `rest_length_step` | Positive quantization spacing, no greater than the pair cutoff. |
-
-The endpoint cap and PDE rate remain global and required. The cap counts all
-crosslink types attached to each bead. PDE trials remain N/2 per call over the
-combined in-domain population; density quotas apply only to initialization.
-Invalid rows, duplicate pairs, missing table delimiters, and unknown materials
-are rejected before geometry generation.
-
-Custom files must move the old `crosslink_initial_bonds_per_bead`,
-`crosslink_stiffness`, `crosslink_max_distance`, and
-`crosslink_rest_length_step` values into table rows. These old global keys
-are rejected. `crosslink_bin_size` is optional legacy input and remains unused.
-
-Both supplied files use the material-pair format; the active `params.txt`
-can be edited independently from the retained 2D example.
-The runner defaults to `params.txt`; `params_pde_test.txt` is selected only
-with `--params`.
+Initial density counts bonds per bead for like pairs or per combined material
+beads for unlike pairs. LAMMPS uses half the supplied physical spring
+stiffness. The maximum distance also determines the distance probability
+weight, and the rest-length step must be positive and no greater than that
+distance. The required global endpoint cap counts all crosslink types
+attached to each bead. PDE trials remain N/2 per call over the combined
+in-domain population, while density quotas apply only to initialization.
 
 ### Topology and coefficient storage
 

@@ -81,10 +81,10 @@ INIT
     {
         Grid grid;
 
-        int x = par.single_cell_origin[0];
-        int y = par.single_cell_origin[1];
-        int hsq = 0.5 * (std::sqrt(par.size_init_cells) + 1.0);
-        PutCellsInRectangle(grid, par.n_init_cells, par.size_init_cells,
+        int x = par.cpm.single_cell_origin[0];
+        int y = par.cpm.single_cell_origin[1];
+        int hsq = 0.5 * (std::sqrt(par.cpm.size_init_cells) + 1.0);
+        PutCellsInRectangle(grid, par.cpm.n_init_cells, par.cpm.size_init_cells,
                             {x - hsq, y - hsq},
                             {x + hsq, y + hsq});
         CPM->setGrid(grid);
@@ -113,14 +113,14 @@ INIT
 // Set a fixed gradient for the whole simulation. Say VEGF?
 void PDE::InitialisePDEvars(CellularPotts *cpm, int *celltypes)
 {
-    cout << par.secr_rate[0] << ", " << par.decay_rate[0] << ", "
-         << par.diff_coeff[0] << '\n';
-    double diffusion_length = par.decay_rate[0] / par.diff_coeff[0];
+    cout << par.pde.secr_rate[0] << ", " << par.pde.decay_rate[0] << ", "
+         << par.pde.diff_coeff[0] << '\n';
+    double diffusion_length = par.pde.decay_rate[0] / par.pde.diff_coeff[0];
     cout << "Diffusion length " << diffusion_length << "\n";
     // for (int y = sizey-1; y >= 0; y--)
     for (int y = 0; y < sizey; y++)
     {
-        double value = par.secr_rate[0] *
+        double value = par.pde.secr_rate[0] *
                        std::exp(-static_cast<double>(y) * diffusion_length);
         for (int x = 0; x < sizex; x++)
         {
@@ -135,7 +135,7 @@ std::vector<PixelPos> filter_adh_zone(const std::vector<PixelPos> adh_zone_to_fi
                                int** sigma,
                                ACT::ActField act_field) {
     std::vector<PixelPos> adh_zone;
-    double minimum_act = par.FA_creation_threashold * par.max_Act;
+    double minimum_act = par.adhesions.FA_creation_threashold * par.cpm.max_Act;
     for (auto const pos : adh_zone_to_filter) {
         double avg_act = ACT::GeoMetricMean(act_field, sigma, pos);
         if (avg_act >= minimum_act){
@@ -161,7 +161,7 @@ TIMESTEP
             auto adh_zone = adhesion_zone(*(dish->CPM));
             interactions.change_type_in_area.change_area = adh_zone;
             interactions.change_type_in_area.num_particles =
-                par.num_initial_adhesions;
+                par.adhesions.num_initial_adhesions;
             interactions.change_type_in_area.from_type = ParticleType::free;
             interactions.change_type_in_area.to_type = ParticleType::adhesion;
         }
@@ -189,7 +189,7 @@ TIMESTEP
 
         PROFILE(amoebamove, dish->CPM->AmoebaeMove(dish->PDE);)
 
-        if (par.adhesion_yielding)
+        if (par.adhesions.adhesion_yielding)
             dish->CPM->MoveAdhesions();
 
 
@@ -239,7 +239,7 @@ TIMESTEP
             }
         }
 
-        if (par.graphics && !(i % par.storage_stride))
+        if (par.run.graphics && !(i % par.run.storage_stride))
         {
             PROFILE(all_plots, plotter.Plot();)
             char title[400];
@@ -270,7 +270,7 @@ void PDE::DerivativesPDE(CellularPotts *cpm, PDEFIELD_TYPE *derivs, int x,
 
 void PDE::Secrete(CellularPotts *cpm)
 {
-    const double dt = par.dt;
+    const double dt = par.pde.dt;
     for (int x = 0; x < sizex; x++)
     {
         for (int y = 0; y < sizey; y++)
@@ -278,12 +278,12 @@ void PDE::Secrete(CellularPotts *cpm)
             // inside cells
             if (cpm->Sigma(x, y))
             {
-                PDEvars[0][x][y] += par.secr_rate[0] * dt;
+                PDEvars[0][x][y] += par.pde.secr_rate[0] * dt;
             }
             else
             {
                 // outside cells
-                PDEvars[0][x][y] -= par.decay_rate[0] * dt * PDEvars[0][x][y];
+                PDEvars[0][x][y] -= par.pde.decay_rate[0] * dt * PDEvars[0][x][y];
             }
         }
     }
@@ -321,7 +321,7 @@ int main(int argc, char *argv[])
 
     par.Write(std::cout);
 
-    Seed(par.rseed);
+    Seed(par.cpm.rseed);
 
     try
     {
