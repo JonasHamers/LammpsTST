@@ -7,7 +7,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-TST = ROOT / "tst-cpm-pde"
 
 
 def run_command(command, *, cwd, log):
@@ -44,7 +43,7 @@ def run_simulation(command, *, cwd, log, viewer=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--params", type=Path, default=TST / "data/LammpsTST.par",
+    parser.add_argument("--params", type=Path, default=ROOT / "data/LammpsTST.par",
                         help="Simulation parameter file (default: LammpsTST.par)")
     parser.add_argument("--mcs", type=int, help="Override the number of CPM steps")
     parser.add_argument("--live", action="store_true", help="Show each saved frame in a live window")
@@ -93,16 +92,7 @@ def main():
         effective.write_text("\n".join(rewritten) + "\n")
         print(f"Output: {output}", flush=True)
         print("Building combined simulation...", flush=True)
-        libs = TST / "baseline-dependencies"
-        archives = [libs / "libCellShape/libcellshape.a",
-                    libs / "MultiCellDS/v1.0/v1.0.0/libMCDS/mcds_api/libmcds.a",
-                    libs / "MultiCellDS/v1.0/v1.0.0/libMCDS/xsde/libxsde/xsde/libxsde.a"]
-        if not all(path.is_file() for path in archives):
-            run_command([str(TST / "build_baseline.sh")], cwd=TST, log=output / "build.log")
-        else:
-            run_command(["qmake", "adhesions_102026.pro", f"TST_LIB_DIR={libs}"],
-                        cwd=TST / "src", log=output / "qmake.log")
-            run_command(["make", "-j4"], cwd=TST / "src", log=output / "build.log")
+        run_command(["make", "-j4", "combined"], cwd=ROOT, log=output / "build.log")
         viewer = None
         if args.live:
             with (output / "live_plot.log").open("w") as live_log:
@@ -113,7 +103,7 @@ def main():
             print("Live window started; it updates when a snapshot is saved.", flush=True)
         print("Running simulation...", flush=True)
         try:
-            run_simulation([str(TST / "bin/adhesions_102026"), str(effective)],
+            run_simulation([str(ROOT / "bin/adhesions_102026"), str(effective)],
                            cwd=output, log=output / "simulation.log", viewer=viewer)
         finally:
             if viewer is not None and viewer.stdin is not None:

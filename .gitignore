@@ -1,23 +1,20 @@
 /build/
-create_fibers
-run_fibers
-lammps_delete_tests/test_bond_deletion
 fibers.data
 fibers.log
 log.lammps
 relaxed_fibers.lammpstrj
 fibers.lammpstrj
 .venv/
-pde_test_output/
 __pycache__/
 
 # Local metadata and generated build files
 .DS_Store
 *.o
 *.a
-/tst-cpm-pde/bin/
-/tst-cpm-pde/build_files/
-/tst-cpm-pde/baseline-dependencies/
+/bin/
+/build_files/
+/lib/MultiCellDS/
+/lib/libCellShape/
 
 # Local simulation results
 /runs/

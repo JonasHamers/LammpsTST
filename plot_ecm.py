@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Parse ECM output and compare the initial and minimized network states.
-
-Run as a command-line plotter, or import the parsing and drawing helpers from
-run_pde_test. NumPy and Matplotlib are required. The comparison view assumes
-that the supplied initial topology also applies to the minimized frame.
-"""
+"""Plot synchronized ECM, CPM, and PDE snapshots."""
 import argparse
 from pathlib import Path
 
@@ -122,107 +117,6 @@ def read_fiber_bond_types(path):
         raise ValueError(f"No fiber material labels in {path}")
     return fiber_types
 
-def read_last_frame(path):
-    """Read the last complete frame of an orthogonal LAMMPS trajectory.
-
-    Parameters
-    ----------
-    path : pathlib.Path
-        Text trajectory with id, mol, type, x, y, and z columns.
-
-    Returns
-    -------
-    tuple[dict, numpy.ndarray, int]
-        Atoms keyed by ID, xyz bounds of shape (3, 2), and the final timestep.
-
-    Raises
-    ------
-    OSError
-        The trajectory cannot be read.
-    ValueError
-        A frame is missing, incomplete, malformed, or uses unsupported box geometry.
-
-    Notes
-    -----
-    Earlier frames are discarded as the input is streamed.
-    """
-    # Retain only the most recently completed trajectory frame.
-    last = None
-
-    with path.open() as stream:
-        def require_line():
-            """Read one mandatory line from the enclosing trajectory stream.
-
-            Returns
-            -------
-            str
-                The next input line with surrounding whitespace removed.
-
-            Raises
-            ------
-            ValueError
-                The stream ends before a required frame record.
-            """
-            line = stream.readline()
-            if not line:
-                raise ValueError(f"Incomplete trajectory frame in {path}")
-            return line.strip()
-
-        # Read each frame in header, bounds, and atom-record order.
-        while True:
-            header = stream.readline()
-            if not header:
-                break
-            if not header.strip():
-                continue
-            if header.strip() != "ITEM: TIMESTEP":
-                raise ValueError(f"Expected TIMESTEP header in {path}")
-
-            timestep = int(require_line())
-            if require_line() != "ITEM: NUMBER OF ATOMS":
-                raise ValueError("Expected NUMBER OF ATOMS header")
-            count = int(require_line())
-
-            box_header = require_line()
-            if not box_header.startswith("ITEM: BOX BOUNDS"):
-                raise ValueError("Expected BOX BOUNDS header")
-            if any(word in box_header.split() for word in ("xy", "xz", "yz", "abc")):
-                raise ValueError("Only orthogonal simulation boxes are supported")
-            bounds = np.array(
-                [list(map(float, require_line().split())) for _ in range(3)]
-            )
-            if bounds.shape != (3, 2):
-                raise ValueError("Expected three orthogonal box bounds")
-
-            atom_header = require_line().split()
-            if atom_header[:2] != ["ITEM:", "ATOMS"]:
-                raise ValueError("Expected ATOMS header")
-
-            # Resolve column positions from names rather than assuming dump order.
-            columns = atom_header[2:]
-            required = ("id", "mol", "type", "x", "y", "z")
-            if not set(required).issubset(columns):
-                raise ValueError("Trajectory must contain id mol type x y z columns")
-
-            indices = [columns.index(name) for name in required]
-
-            atoms = {}
-            for _ in range(count):
-                fields = require_line().split()
-                values = [fields[index] for index in indices]
-                atom_id, molecule, atom_type = map(int, values[:3])
-                if atom_id in atoms:
-                    raise ValueError(f"Duplicate atom ID {atom_id} in trajectory")
-                atoms[atom_id] = (molecule, atom_type, *map(float, values[3:]))
-
-            # Commit a frame only after every atom record has been parsed.
-            last = atoms, bounds, timestep
-
-    if last is None:
-        raise ValueError(f"No trajectory frames in {path}")
-
-    return last
-
 def _draw_ecm(ax, positions, bonds, index, dimensions, fiber_bond_types=None):
     """Draw stretching bonds and marked crosslinks on an existing axes.
 
@@ -284,104 +178,6 @@ def _draw_ecm(ax, positions, bonds, index, dimensions, fiber_bond_types=None):
             zorder=3,
         )
 
-def plot_comparison(initial, final, bonds, initial_bounds, final_bounds, timestep,
-                    fiber_bond_types=None):
-    """Create a two-panel comparison with shared spatial limits.
-
-    Parameters
-    ----------
-    initial : dict
-        Initial atoms keyed by ID with (molecule, type, x, y, z) records.
-    final : dict
-        Minimized atoms with the same IDs, molecule IDs, and types.
-    bonds : iterable[tuple[int, int, int]]
-        Topology applied to both panels; it must be unchanged between states.
-    initial_bounds : numpy.ndarray
-        Initial xyz bounds with shape (3, 2).
-    final_bounds : numpy.ndarray
-        Minimized xyz bounds with shape (3, 2).
-    timestep : int
-        Trajectory timestep displayed in the minimized-state title.
-    fiber_bond_types : set[int], optional
-        Material bond IDs from read_fiber_bond_types; defaults to legacy type 1.
-
-    Returns
-    -------
-    matplotlib.figure.Figure
-        Comparison figure; the caller owns saving, display, and closing.
-
-    Raises
-    ------
-    ValueError
-        Atom identities differ or a bond references an unknown atom.
-
-    Notes
-    -----
-    Varying z coordinates select a 3D projection; otherwise both panels use equal-aspect 2D axes.
-    """
-    import matplotlib.pyplot as plt
-    from matplotlib.lines import Line2D
-
-    # Validate matching identities and prepare a common coordinate indexing scheme.
-    ids = sorted(initial)
-    if set(initial) != set(final):
-        raise ValueError("Initial and final atom IDs differ; use files from the same run")
-    if any(initial[key][:2] != final[key][:2] for key in ids):
-        raise ValueError("Molecule IDs or atom types differ between the two files")
-
-    index = {atom_id: row for row, atom_id in enumerate(ids)}
-    for _, first, second in bonds:
-        if first not in index or second not in index:
-            raise ValueError("A bond references an unknown atom ID")
-
-    positions = [np.array([atoms[key][2:] for key in ids]) for atoms in (initial, final)]
-
-    # Choose the projection from z variation and include both boxes and all positions.
-    is_3d = any(np.ptp(points[:, 2]) > 1e-8 for points in positions)
-    dimensions = 3 if is_3d else 2
-    limits = np.column_stack(
-        (
-            np.minimum(initial_bounds[:, 0], final_bounds[:, 0]),
-            np.maximum(initial_bounds[:, 1], final_bounds[:, 1]),
-        )
-    )
-    for points in positions:
-        limits[:, 0] = np.minimum(limits[:, 0], points.min(axis=0))
-        limits[:, 1] = np.maximum(limits[:, 1], points.max(axis=0))
-
-    # Draw both states at matching limits and add a shared topology legend.
-    fig = plt.figure(figsize=(14, 7), layout="constrained")
-
-    titles = ("Initial ECM", f"Relaxed ECM (step {timestep})")
-    for panel, (points, title) in enumerate(zip(positions, titles), start=1):
-        ax = fig.add_subplot(1, 2, panel, projection="3d" if is_3d else None)
-        _draw_ecm(ax, points, bonds, index, dimensions, fiber_bond_types)
-        ax.set(title=title, xlabel="x", ylabel="y", xlim=limits[0], ylim=limits[1])
-        if is_3d:
-            ax.set(zlabel="z", zlim=limits[2])
-            ax.set_box_aspect(np.maximum(limits[:, 1] - limits[:, 0], 1e-8))
-        else:
-            ax.set_aspect("equal", adjustable="box")
-        ax.grid(alpha=0.15)
-
-    legend = [
-        Line2D([], [], color="indianred", linewidth=0.5, label="Fiber bonds"),
-        Line2D(
-            [], [],
-            color="cyan",
-            linewidth=0.5,
-            marker=".",
-            markersize=2,
-            markerfacecolor="cyan",
-            markeredgecolor="k",
-            markeredgewidth=0.3,
-            label="Crosslinks",
-        ),
-    ]
-    fig.legend(handles=legend, loc="outside lower center", ncol=2, frameon=False)
-
-    return fig
-
 def plot_combined(stem):
     """Plot synchronized CPM, PDE and ECM snapshots from a combined run."""
     import matplotlib.pyplot as plt
@@ -441,30 +237,12 @@ def plot_combined(stem):
 
 
 def main():
-    """Parse command-line paths, create the comparison, and save or display it.
-
-    Returns
-    -------
-    None
-        Completes normally after closing the figure.
-
-    Raises
-    ------
-    SystemExit
-        Arguments are invalid or an input/rendering error is reported.
-
-    Notes
-    -----
-    Arguments are read from the process command line; this function takes no parameters.
-    """
-    # Read plotting paths and optional save/display controls.
+    """Save or display a combined simulation frame."""
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--combined", type=Path, help="Combined snapshot stem, e.g. frames/step_100")
-    parser.add_argument("--data", type=Path, default=Path("fibers.data"))
-    parser.add_argument("--trajectory", type=Path, default=Path("relaxed_fibers.lammpstrj"))
+    parser.add_argument("--combined", type=Path, required=True, help="Combined snapshot stem, e.g. frames/step_100")
     parser.add_argument("--save", type=Path, help="Save a figure, e.g. ecm.png or ecm.pdf")
     parser.add_argument(
         "--no-show",
@@ -487,13 +265,7 @@ def main():
 
     # Read matching input files, render, and release the figure.
     try:
-        if args.combined:
-            fig = plot_combined(args.combined)
-        else:
-            initial, bonds, initial_bounds = read_data(args.data)
-            final, final_bounds, timestep = read_last_frame(args.trajectory)
-            fig = plot_comparison(initial, final, bonds, initial_bounds, final_bounds, timestep,
-                                  read_fiber_bond_types(args.data))
+        fig = plot_combined(args.combined)
 
         if args.save:
             fig.savefig(args.save, dpi=200, bbox_inches="tight")

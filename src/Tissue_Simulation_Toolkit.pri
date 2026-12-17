@@ -35,8 +35,8 @@ USECUDA = disabled
 LIBDIR = $$TST_LIB_DIR
 isEmpty(LIBDIR): LIBDIR = ../lib
 DESTDIR = ../bin
-OBJECTS_DIR = ../build_files
-MOC_DIR= ../build_files
+OBJECTS_DIR = ../build_files/$$TARGET
+MOC_DIR = $$OBJECTS_DIR
 
 MCDS_DIR  = $$LIBDIR/MultiCellDS/v1.0/v1.0.0/libMCDS
 XSDE_DIR  = $$MCDS_DIR/xsde/libxsde

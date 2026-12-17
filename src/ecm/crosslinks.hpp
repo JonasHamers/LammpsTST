@@ -9,7 +9,7 @@
 #include <functional>
 #include <random>
 #include "Vec3.hpp"
-#include "tst-cpm-pde/src/parameters/simulation_parameters.hpp"
+#include "../parameters/simulation_parameters.hpp"
 
 /** @brief Registry entry referring to parameters, without copying physical coefficients. */
 struct CrosslinkType {

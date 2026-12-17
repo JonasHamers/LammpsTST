@@ -37,6 +37,12 @@ Documentation
 
 Documentation is available `here <https://www.mathbioleiden.nl/tst-docs/docs/html/index.html>`_. Note that this is work in process and not all functions are fully documented yet!
 
+LAMMPS TST
+----------
+
+The combined CPM–PDE–ECM model is built with :code:`make combined`.
+See the `LAMMPS TST instructions <README.md>`_ for dependencies and usage.
+
 Downloading and installing
 --------------------------
 
