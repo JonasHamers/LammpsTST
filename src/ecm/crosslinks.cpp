@@ -209,12 +209,12 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks(
         throw std::invalid_argument("A valid 2D concentration sampler is required");
     }
 
-    const int extension = static_cast<int>(network.geometry.edge_extension);
+    const auto &origin = network.geometry.grid_origin;
 
     // The common sampler supplies extended-array indices. Convert them to
     // physical grid coordinates before asking the caller for a concentration.
     const auto sample = [&](int x, int y, int) {
-        const double value = concentrations(x - extension, y - extension);
+        const double value = concentrations(x + origin[0], y + origin[1]);
         if (!std::isfinite(value) || value < 0.0) {
             throw std::invalid_argument(
                 "Sampled PDE concentrations must be finite and nonnegative");
@@ -301,8 +301,8 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         const double midpoint_x = pos_a.x / 2.0 + pos_b.x / 2.0;
         const double midpoint_y = pos_a.y / 2.0 + pos_b.y / 2.0;
 
-        const double field_x = midpoint_x + network.geometry.edge_extension;
-        const double field_y = midpoint_y + network.geometry.edge_extension;
+        const double field_x = midpoint_x - network.geometry.grid_origin[0];
+        const double field_y = midpoint_y - network.geometry.grid_origin[1];
 
         if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
             field_y < 0.0 || field_y >= network.geometry.sizey_extended) {
@@ -407,9 +407,9 @@ std::vector<Crosslink> CrosslinkModel::select_PDE_crosslinks_to_delete(
         const double midpoint_y = pos_a.y / 2.0 + pos_b.y / 2.0;
         const double midpoint_z = pos_a.z / 2.0 + pos_b.z / 2.0;
 
-        const double field_x = midpoint_x + network.geometry.edge_extension;
-        const double field_y = midpoint_y + network.geometry.edge_extension;
-        const double field_z = midpoint_z + network.geometry.edge_extension;
+        const double field_x = midpoint_x - network.geometry.grid_origin[0];
+        const double field_y = midpoint_y - network.geometry.grid_origin[1];
+        const double field_z = midpoint_z - network.geometry.grid_origin[2];
 
         if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
             field_y < 0.0 || field_y >= network.geometry.sizey_extended ||
@@ -533,9 +533,9 @@ std::vector<Crosslink> CrosslinkModel::sample_pde_crosslinks(
             throw std::runtime_error("Nonfinite live bead position");
         }
 
-        const double field_x = local.x + network.geometry.edge_extension;
-        const double field_y = local.y + network.geometry.edge_extension;
-        const double field_z = planar ? 0.0 : local.z + network.geometry.edge_extension;
+        const double field_x = local.x - network.geometry.grid_origin[0];
+        const double field_y = local.y - network.geometry.grid_origin[1];
+        const double field_z = planar ? 0.0 : local.z - network.geometry.grid_origin[2];
 
         if (field_x < 0.0 || field_x >= network.geometry.sizex_extended ||
             field_y < 0.0 || field_y >= network.geometry.sizey_extended ||

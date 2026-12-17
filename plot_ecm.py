@@ -204,6 +204,8 @@ def plot_combined(stem):
         raise ValueError(f"Adhesion IDs missing from snapshot: {missing[:5]}")
     adhesion_positions = positions[[index[atom_id] for atom_id in adhesion_ids]]
     extent = (0, cells.shape[0], 0, cells.shape[1])
+    x_limits = (min(extent[0], bounds[0, 0]), max(extent[1], bounds[0, 1]))
+    y_limits = (min(extent[2], bounds[1, 0]), max(extent[3], bounds[1, 1]))
     fig, axes = plt.subplots(1, 2, figsize=(15, 7), layout="constrained")
     for ax, values, label in zip(axes, (mmp, lox), ("MMP", "LOX")):
         image = ax.imshow(values.T, origin="lower", extent=extent, cmap="viridis",
@@ -225,7 +227,7 @@ def plot_combined(stem):
         if len(adhesion_positions):
             ax.scatter(adhesion_positions[:, 0], adhesion_positions[:, 1],
                        s=4, c="magenta", edgecolors="white", linewidths=0.3, zorder=6)
-        ax.set(xlim=bounds[0], ylim=bounds[1], xlabel="x", ylabel="y", title=label)
+        ax.set(xlim=x_limits, ylim=y_limits, xlabel="x", ylabel="y", title=label)
         ax.set_aspect("equal", adjustable="box")
     fig.suptitle("CPM–PDE–ECM: " + stem.name.replace("step_", "MCS "))
     axes[0].legend(handles=[Patch(facecolor="gray", edgecolor="white", label="Cell"),

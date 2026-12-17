@@ -1,10 +1,10 @@
 ##############################
 [domain]
-sizex = 200
-sizey = 200
+sizex = 300
+sizey = 300
 sizez = 1
 periodic_boundaries = false
-midfield = 1.0
+midfield = 1.5
 
 ##############################
 [run]
@@ -32,7 +32,7 @@ combined_output_dir = combined_run_20261209/frames
 n_init_cells = 1
 size_init_cells = 40
 divisions = 0
-subfield = 1.0
+subfield = 1.5
 rseed = 3
 
 # copy energy and geometry

@@ -12,7 +12,11 @@
 /** @brief Geometry and counts derived from the shared simulation parameters. */
 struct ECMGeometry {
     int fiber_count = 0;
-    double edge_extension = 0.0;
+    Vec3 active_lower{};
+    Vec3 active_upper{};
+    Vec3 box_lower{};
+    Vec3 box_upper{};
+    std::array<int, 3> grid_origin{};  ///< Physical coordinate of extended grid index zero.
     int sizex_extended = 0;
     int sizey_extended = 0;
     int sizez_extended = 0;

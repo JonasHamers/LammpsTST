@@ -102,8 +102,8 @@ CellularPotts::CellularPotts(vector<Cell> *cells, const int sx, const int sy, co
     
     int cpm_x = static_cast<int>(sx/midfield);
     int cpm_y = static_cast<int>(sy/midfield);
-    int border_x = (sx-cpm_x)/2;
-    int border_y = (sy-cpm_y)/2;
+    int border_x = midfield_border_width(sx, midfield);
+    int border_y = midfield_border_width(sy, midfield);
     std::cout << "cpm_x: " << cpm_x << std::endl;
     std::cout << "cpm_y: " << cpm_y << std::endl;
     std::cout << "border_x: " << border_x << std::endl;

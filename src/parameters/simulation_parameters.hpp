@@ -11,6 +11,11 @@
 #define TST_DECLARE_PARAMETER(GROUP, TYPE, NAME, DEFAULT, DESCRIPTION) \
     TYPE NAME = DEFAULT;
 
+// The CPM adds a minimum one-site wall separately from the midfield strip.
+inline int midfield_border_width(int extent, double midfield) {
+    return (extent - static_cast<int>(extent / midfield)) / 2;
+}
+
 struct DomainParameters {
     DOMAIN_PARAMETERS(TST_DECLARE_PARAMETER)
 };
@@ -74,6 +79,7 @@ struct SimulationParameters {
 
     // Call once the reader has loaded an inline ECM configuration.
     void ValidateECM() const {
+        DOMAIN_CONSTRAINTS(TST_CHECK_CONSTRAINT, TST_PARAMETER_FIELD)
         ECM_CONSTRAINTS(TST_CHECK_CONSTRAINT, TST_PARAMETER_FIELD)
     }
 

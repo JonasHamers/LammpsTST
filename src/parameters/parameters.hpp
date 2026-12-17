@@ -17,7 +17,7 @@
     X(domain, int, sizez, 1, "Depth of the grid") \
     X(domain, bool, periodic_boundaries, false, \
       "Whether to use periodic boundaries for the CPM grid") \
-    X(domain, double, midfield, 1.0, "Fraction of the cpm grid available to the cells. ")
+    X(domain, double, midfield, 1.0, "Divisor for the width and height available to CPM cells")
 
 #define RUN_PARAMETERS(X) \
     X(run, bool, graphics, true, "Whether to enable graphics") \
@@ -279,7 +279,9 @@
     ADHESION_PARAMETERS(X) \
     ECM_PARAMETERS(X)
 
-#define DOMAIN_CONSTRAINTS(X, FIELD)
+#define DOMAIN_CONSTRAINTS(X, FIELD) \
+    X(std::isfinite(FIELD(domain, midfield)) && FIELD(domain, midfield) >= 1.0, \
+      "midfield must be finite and at least 1")
 
 #define RUN_CONSTRAINTS(X, FIELD) \
     X(FIELD(run, ecm_settling_steps) >= 0, "ECM settling steps cannot be negative") \

@@ -104,10 +104,25 @@ The stretching rest length is supplied explicitly and can differ from this
 spacing. A nonstraight bending rest angle likewise relaxes from a straight
 initial configuration. These choices can create initial forces.
 
-The boundary-strip width is the ceiling of the longest configured contour
-length. Extended x/y dimensions add two such strips to `sizex`/`sizey`;
-3D z does the same, while `sizez = 1` remains the 2D switch. Their names are
-unchanged.
+The PDE covers the full `sizex` by `sizey` grid. In 2D, a `midfield`
+greater than one restricts CPM cells and the mobile ECM to the same central
+region. The LAMMPS box extends from that region by one contour length on each
+side, using the longest configured fiber when there are multiple materials.
+With `boundary_fix_all = 1`, beads outside the active region are frozen.
+With only `boundary_fix_top` or `boundary_fix_bottom` enabled, the corresponding
+strip starts at the same active edge.
+
+For example, a 300 × 300 PDE grid with `midfield = 1.5` and `subfield = 1.5`
+gives a 200 × 200 active CPM and ECM region. Length-50 fibers make the full
+ECM box 300 × 300, so the PDE covers both frozen strips on each axis. A PDE
+grid that only partially overlaps a strip provides zero concentration beyond
+its own edge.
+
+Fiber starts are sampled inside the active ECM region. Fibers can reach
+into the frozen strips by up to their contour length. Changing the PDE size
+while keeping the active region the same preserves the initial ECM geometry
+relative to that region. In 3D, the ECM uses the full domain as its active
+region.
 
 LAMMPS stretching bond types 1 through the number of fiber materials represent
 those materials; quantized crosslink types follow them. Bending angle types

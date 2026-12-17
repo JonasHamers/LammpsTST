@@ -43,16 +43,12 @@ bool LammpsEngine::write_initial_data(const SimulationParameters &par, const ECM
     out << (par.ecm.fiber_type_parameters.size() + crosslink_types.size()) << " bond types\n";
     out << par.ecm.fiber_type_parameters.size() << " angle types\n\n";
     
-    const double extension = network.geometry.edge_extension;
-    
-    out << -extension << " " << par.domain.sizex + extension << " xlo xhi\n";
-    out << -extension << " " << par.domain.sizey + extension << " ylo yhi\n";
+    const auto &lower = network.geometry.box_lower;
+    const auto &upper = network.geometry.box_upper;
 
-    // Keep planar beads at z = 0; extend the z domain only in 3D.
-    if (par.domain.sizez == 1.0)
-        out << "-0.5 0.5 zlo zhi\n\n";
-    else
-        out << -extension << " " << par.domain.sizez + extension << " zlo zhi\n\n";
+    out << lower.x << " " << upper.x << " xlo xhi\n";
+    out << lower.y << " " << upper.y << " ylo yhi\n";
+    out << lower.z << " " << upper.z << " zlo zhi\n\n";
 
     // Persist material labels so plots can distinguish every fiber type from crosslinks.
     out << "Bond Type Labels\n\n";

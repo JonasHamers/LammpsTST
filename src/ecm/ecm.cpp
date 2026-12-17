@@ -72,22 +72,42 @@ void ECM::validate_and_derive_parameters() {
             throw std::invalid_argument("Too many LAMMPS bond types");
     }
 
-    // Extend by the longest contour length so every generated fiber fits initially.
-    geometry_.edge_extension = std::ceil(longestFiber);
-    /**
-     * @brief Add boundary strips to one interior dimension with an integer-range check.
-     * @param interior Positive interior length in grid cells.
-     * @return Extended length in grid cells.
-     */
-    const auto extended = [&](int interior) {
-        const double length = interior + 2.0 * geometry_.edge_extension;
-        if (length > std::numeric_limits<int>::max())
+    const auto &domain = par.domain;
+    const bool planar = domain.sizez == 1;
+    auto &geometry = geometry_;
+    if (planar && domain.midfield > 1.0) {
+        geometry.active_lower.x = std::max(1, midfield_border_width(domain.sizex, domain.midfield));
+        geometry.active_lower.y = std::max(1, midfield_border_width(domain.sizey, domain.midfield));
+    }
+    geometry.active_upper = {domain.sizex - geometry.active_lower.x,
+                             domain.sizey - geometry.active_lower.y,
+                             static_cast<double>(domain.sizez)};
+    if (geometry.active_lower.x >= geometry.active_upper.x ||
+        geometry.active_lower.y >= geometry.active_upper.y)
+        throw std::invalid_argument("midfield must leave a nonempty active CPM domain");
+
+    geometry.box_lower = {geometry.active_lower.x - longestFiber,
+                          geometry.active_lower.y - longestFiber,
+                          planar ? -0.5 : -longestFiber};
+    geometry.box_upper = {geometry.active_upper.x + longestFiber,
+                          geometry.active_upper.y + longestFiber,
+                          planar ? 0.5 : domain.sizez + longestFiber};
+
+    // Unit-cell grid indices use integer coordinates even for fractional box edges.
+    const auto grid_extent = [](double lower, double upper, int &origin) {
+        const double first = std::floor(lower);
+        const double past_last = std::ceil(upper);
+        const double extent = past_last - first;
+        if (first < std::numeric_limits<int>::min() || past_last > std::numeric_limits<int>::max() ||
+            extent > std::numeric_limits<int>::max())
             throw std::invalid_argument("Extended domain exceeds supported grid dimensions");
-        return static_cast<int>(length);
+        origin = static_cast<int>(first);
+        return static_cast<int>(extent);
     };
-    geometry_.sizex_extended = extended(par.domain.sizex);
-    geometry_.sizey_extended = extended(par.domain.sizey);
-    geometry_.sizez_extended = par.domain.sizez == 1 ? 1 : extended(par.domain.sizez);
+    geometry.sizex_extended = grid_extent(geometry.box_lower.x, geometry.box_upper.x, geometry.grid_origin[0]);
+    geometry.sizey_extended = grid_extent(geometry.box_lower.y, geometry.box_upper.y, geometry.grid_origin[1]);
+    geometry.sizez_extended = planar ? 1 :
+        grid_extent(geometry.box_lower.z, geometry.box_upper.z, geometry.grid_origin[2]);
 }
 
 /**
@@ -97,25 +117,17 @@ void ECM::validate_and_derive_parameters() {
  * @note When boundary_fix_all is false, only enabled top/bottom strips are tested.
  */
 bool ECM::bead_is_in_edge(const Vec3 &pos) {
-    const double x_min = 0.0;
-    const double y_min = 0.0;
-    const double z_min = 0.0;
-    const double x_max = par.domain.sizex;
-    const double y_max = par.domain.sizey;
-    const double z_max = par.domain.sizez;
+    const auto &lower = geometry_.active_lower;
+    const auto &upper = geometry_.active_upper;
 
-    // Apply individual top/bottom flags or the full exterior-strip policy.
+    const bool below = pos.y < lower.y;
+    const bool above = pos.y >= upper.y;
     if (!par.ecm.boundary_fix_all)
-        return (par.ecm.boundary_fix_bottom && pos.y < y_min) ||
-               (par.ecm.boundary_fix_top && pos.y > y_max);
+        return (par.ecm.boundary_fix_bottom && below) ||
+               (par.ecm.boundary_fix_top && above);
 
-    if (par.domain.sizez != 1.0)
-        return pos.x < x_min || pos.x > x_max ||
-               pos.y < y_min || pos.y > y_max ||
-               pos.z < z_min || pos.z > z_max;
-    else
-        return pos.x < x_min || pos.x > x_max ||
-               pos.y < y_min || pos.y > y_max;
+    return below || above || pos.x < lower.x || pos.x >= upper.x ||
+           (par.domain.sizez != 1 && (pos.z < lower.z || pos.z >= upper.z));
 }
 
 /**
@@ -123,22 +135,19 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
  * @return Vector of bead positions of the fiber.
  */
 std::vector<Vec3> ECM::sample_fiber2D(const FiberTypeParameters &type, std::mt19937 &rng) {
-    // Prepare the independent geometry distributions
-    std::uniform_real_distribution<double> x_dist(0.0, par.domain.sizex);
-    std::uniform_real_distribution<double> y_dist(0.0, par.domain.sizey);
+    const auto &lower = geometry_.active_lower;
+    const auto &upper = geometry_.active_upper;
+    std::uniform_real_distribution<double> x_dist(lower.x, upper.x);
+    std::uniform_real_distribution<double> y_dist(lower.y, upper.y);
     std::uniform_real_distribution<double> angle_dist(0.0, 2.0 * M_PI);
-    
-    // Bead spacing
+
     const double spacing = type.length / (type.beads_per_fiber - 1);
-    
-    // Draw random starting point and direction
     const double start_x = x_dist(rng);
     const double start_y = y_dist(rng);
     const double phi = angle_dist(rng);
-    
     const double direction_x = std::cos(phi);
     const double direction_y = std::sin(phi);
-    
+
     std::vector<Vec3> fiber_bead_positions;
     
     // Find the bead positions for each bead in the fiber
