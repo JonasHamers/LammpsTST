@@ -292,6 +292,8 @@ int Dish::SizeY(void) { return CPM->SizeY(); }
 #ifdef TST_WITH_LAMMPS_ECM
 void Dish::InitializeECM() {
     if (par.ecm.fiber_type_parameters.empty()) {
+        if (par.adhesions.adhesions_enabled)
+            throw std::logic_error("Cannot create adhesions without an ECM");
         return;
     }
     
@@ -305,9 +307,25 @@ void Dish::InitializeECM() {
 
     auto ecm = std::make_unique<ECM>(par);
     
-    ecm->prepare_simulation(true, par.run.ecm_settling_steps);
-    ecm->reset_timestep();
+    ecm->PrepareSimulation(true, par.run.ecm_settling_steps);
+    ecm->ResetTimestep();
     ecm_ = std::move(ecm);
+
+    if (par.adhesions.adhesions_enabled) {
+        const auto pixels = adhesion_zone(*CPM);
+        const std::unordered_set<PixelPos> zone(pixels.begin(), pixels.end());
+
+        const auto in_zone = [&zone](int x, int y) {
+            return zone.count(PixelPos(x, y)) != 0;
+        };
+
+        const std::size_t created =
+            ecm_->CreateInitialAdhesions(in_zone);
+
+        std::cout << "Created " << created << " of "
+                  << par.adhesions.num_initial_adhesions
+                  << " requested initial adhesions" << std::endl;
+    }
 }
 
 void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
@@ -318,7 +336,7 @@ void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
     const std::filesystem::path dir(par.run.combined_output_dir);
     std::filesystem::create_directories(dir);
     const std::string stem = "step_" + std::to_string(step);
-    ecm_->write_snapshot((dir / (stem + ".data")).string());
+    ecm_->WriteSnapshot((dir / (stem + ".data")).string());
     std::ofstream adhesions(dir / (stem + ".adh"));
     adhesions.exceptions(std::ios::failbit | std::ios::badbit);
     for (std::size_t i = 0; i < ecm_->bead_is_adhesion.size(); ++i)
@@ -342,7 +360,7 @@ void Dish::WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer) {
 
 void Dish::AdvanceECM() {
     if (ecm_) {
-        ecm_->run_steps(par.run.ecm_steps_per_mcs);
+        ecm_->RunSteps(par.run.ecm_steps_per_mcs);
     }
 }
 
@@ -372,14 +390,7 @@ void Dish::UpdateECMCrosslinks(int mmp_layer, int lox_layer) {
         return sample_layer(lox_layer, x, y);
     };
 
-    const double duration = par.run.ecm_remodeling_duration;
-
-    // Select both changes before modifying the network.
-    const auto to_create = ecm_->select_PDE_crosslinks_to_create(lox, duration);
-    const auto to_delete = ecm_->select_PDE_crosslinks_to_delete(mmp, duration);
-
-    ecm_->delete_crosslinks(to_delete);
-    ecm_->create_crosslinks(to_create);
+    ecm_->RemodelCrosslinks(lox, mmp, par.run.ecm_remodeling_duration);
 }
 
 void Dish::RefreshECMBoundary() {
@@ -390,69 +401,24 @@ void Dish::RefreshECMBoundary() {
     CPM->SetECMBoundaryState(builder.build(*ecm_));
 }
 
-void Dish::ApplyAdhesionChanges(const CellECMInteractions &interactions) {
-    if (!ecm_)
-        throw std::logic_error("Cannot apply adhesion changes without an ECM");
-
-    const auto &moves = interactions.move_adhesion_particles;
-    if (moves.par_id.size() != moves.new_pos.size())
-        throw std::invalid_argument("Adhesion move IDs and positions do not match");
-
-    std::vector<std::size_t> moved_indices;
-    std::vector<Vec3> new_positions;
-    moved_indices.reserve(moves.par_id.size());
-    new_positions.reserve(moves.new_pos.size());
-    for (std::size_t i = 0; i < moves.par_id.size(); ++i) {
-        moved_indices.push_back(ecm_->bead_index_from_id(moves.par_id[i]));
-        new_positions.push_back(Vec3{moves.new_pos[i].x, moves.new_pos[i].y, 0.0});
-    }
-
-    std::vector<std::size_t> released_indices;
-    released_indices.reserve(interactions.remove_adhesion_particles.par_id.size());
-    for (int id : interactions.remove_adhesion_particles.par_id)
-        released_indices.push_back(ecm_->bead_index_from_id(id));
-
-    ecm_->move_adhesions(moved_indices, new_positions);
-    ecm_->release_adhesions(released_indices);
-}
-
-void Dish::CreateAdhesionsFromExtensions() {
+void Dish::UpdateECMAdhesions() {
     if (!ecm_)
         throw std::logic_error("Cannot create adhesions without an ECM");
 
     const auto pixels = CPM->history.get_positions();
-    if (pixels.empty())
-        return;
+    if (!pixels.empty()) {
+        const std::unordered_set<PixelPos> zone(pixels.begin(), pixels.end());
+        const auto in_zone = [&zone](int x, int y) {
+            return zone.count(PixelPos(x, y)) != 0;
+        };
 
-    const std::unordered_set<PixelPos> zone(pixels.begin(), pixels.end());
-    const auto in_zone = [&zone](int x, int y) {
-        return zone.count(PixelPos(x, y)) != 0;
-    };
+        // Consume extensions after creation succeeds, before sending moves and releases.
+        ecm_->CreateExtensionAdhesions(in_zone, pixels.size());
+        CPM->history.clear();
+    }
 
-    ecm_->create_adhesions(in_zone, pixels.size());
-    CPM->history.clear();
-}
-
-void Dish::CreateInitialAdhesions() {
-    if (!ecm_)
-        throw std::logic_error("Cannot create adhesions without an ECM");
-
-    if (par.adhesions.num_initial_adhesions < 0)
-        throw std::invalid_argument("num_initial_adhesions must be nonnegative");
-
-    const auto pixels = adhesion_zone(*CPM);
-    const std::unordered_set<PixelPos> zone(pixels.begin(), pixels.end());
-
-    const auto in_zone = [&zone](int x, int y) {
-        return zone.count(PixelPos(x, y)) != 0;
-    };
-
-    const std::size_t created =
-        ecm_->create_adhesions(in_zone, par.adhesions.num_initial_adhesions);
-
-    std::cout << "Created " << created << " of "
-              << par.adhesions.num_initial_adhesions
-              << " requested initial adhesions" << std::endl;
+    ecm_->ApplyAdhesionMovesAndReleases(CPM->GetCellECMInteractions());
+    CPM->ResetCellECMInteractions();
 }
 
 #endif

@@ -45,7 +45,6 @@ enum { State, CellType, Sigma, Auxilliary };
 
 #ifdef TST_WITH_LAMMPS_ECM
 class ECM;
-struct CellECMInteractions;
 #endif
 
 class Dish {
@@ -128,14 +127,35 @@ public:
   void ImportMultiCellDS(std::string const &fname);
     
 #ifdef TST_WITH_LAMMPS_ECM
+    /** @brief Build and settle the ECM, then initialize adhesions when enabled. */
     void InitializeECM();
+
+    /** @brief Advance the ECM by the configured MD steps for one CPM timestep. */
     void AdvanceECM();
+
+    /**
+     * @brief Supply the current PDE fields and remodel crosslinks in the ECM.
+     * @param mmp_layer PDE layer used to select removals.
+     * @param lox_layer PDE layer used to select additions.
+     */
     void UpdateECMCrosslinks(int mmp_layer, int lox_layer);
+
+    /**
+     * @brief Write matching ECM, cell, and PDE snapshots for one timestep.
+     * @param step CPM timestep used in the output filenames.
+     * @param mmp_layer PDE layer to write as MMP.
+     * @param lox_layer PDE layer to write as LOX.
+     */
     void WriteCombinedSnapshot(int step, int mmp_layer, int lox_layer);
+
+    /** @brief Publish the current ECM boundary state to the CPM. */
     void RefreshECMBoundary();
-    void CreateInitialAdhesions();
-    void CreateAdhesionsFromExtensions();
-    void ApplyAdhesionChanges(const CellECMInteractions &interactions);
+
+    /**
+     * @brief Submit new extensions, adhesion moves, and releases to the ECM.
+     * @note Call after CPM moves. Each set of CPM records is cleared after its ECM operation succeeds.
+     */
+    void UpdateECMAdhesions();
 #endif
     
 

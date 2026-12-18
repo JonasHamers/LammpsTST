@@ -2,6 +2,8 @@
  * @brief Engine lifetime, data export, mechanical setup, live positions, and batched topology updates.
  */
 #include "lammps_engine.hpp"
+#include "crosslink_types.hpp"
+#include "../parameters/simulation_parameters.hpp"
 #include "lammps_bond_deletion.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -12,13 +14,7 @@
 #include <sstream>
 #include <lammps/library.h>
 
-/**
- * @brief Export initial molecular data using the existing labels and ID mapping.
- * @param par Authoritative settings.
- * @param network Borrowed initial state.
- * @return True when all output succeeds, otherwise false.
- */
-bool LammpsEngine::write_initial_data(const SimulationParameters &par, const ECMNetworkView &network) {
+bool LammpsEngine::WriteInitialData(const SimulationParameters &par, const ECMNetworkView &network) {
     const auto &initial_bead_positions = network.initial_bead_positions;
     const auto &bead_lammps_ids = network.bead_lammps_ids;
     const auto &bead_fiber_indices = network.bead_fiber_indices;
@@ -83,23 +79,18 @@ bool LammpsEngine::write_initial_data(const SimulationParameters &par, const ECM
     out << "\nBonds\n\n";
     int bond_id = 1;
     for (std::size_t i = 0; i < fiber_stretching_pairs.size(); ++i)
-        out << bond_id++ << " " << (network.bead_fiber_type(fiber_stretching_pairs[i][0]) + 1) << " "
+        out << bond_id++ << " " << (network.BeadFiberType(fiber_stretching_pairs[i][0]) + 1) << " "
             << bead_lammps_ids.at(fiber_stretching_pairs[i][0]) << " " << bead_lammps_ids.at(fiber_stretching_pairs[i][1]) << "\n";
     for (const auto &x : crosslinks) out << bond_id++ << " " << (par.ecm.fiber_type_parameters.size() + 1 + x.crosslink_type_index) << " " << bead_lammps_ids.at(x.bead_a) << " " << bead_lammps_ids.at(x.bead_b) << "\n";
 
     // Each triplet uses its fiber material’s independently configured bending mechanics.
     out << "\nAngles\n\n";
-    for (std::size_t i = 0; i < fiber_bending_triplets.size(); ++i) out << (i + 1) << " " << (network.bead_fiber_type(fiber_bending_triplets[i][0]) + 1) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][0]) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][1]) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][2]) << "\n";
+    for (std::size_t i = 0; i < fiber_bending_triplets.size(); ++i) out << (i + 1) << " " << (network.BeadFiberType(fiber_bending_triplets[i][0]) + 1) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][0]) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][1]) << " " << bead_lammps_ids.at(fiber_bending_triplets[i][2]) << "\n";
 
     return static_cast<bool>(out);
 }
 
-/**
- * @brief Execute one command and translate LAMMPS errors into C++ exceptions.
- * @param command Complete engine command.
- * @return No value; requires an initialized handle.
- */
-void LammpsEngine::command(const std::string &command) {
+void LammpsEngine::ExecuteCommand(const std::string &command) {
     lammps_command(lmp, command.c_str());
     if (!lammps_has_error(lmp))
         return;
@@ -110,17 +101,11 @@ void LammpsEngine::command(const std::string &command) {
     throw std::runtime_error("LAMMPS error after '" + command + "': " + buffer);
 }
 
-/**
- * @brief Write the initial data file and initialize the serial simulation.
- * @param par Authoritative domain, file, and topology-capacity settings.
- * @param network Read-only initial geometry and topology.
- * @return True on success, false for output/open failure; command errors throw.
- */
-bool LammpsEngine::initialize(const SimulationParameters &par, const ECMNetworkView &network) {
+bool LammpsEngine::Initialize(const SimulationParameters &par, const ECMNetworkView &network) {
     const auto &bead_lammps_ids = network.bead_lammps_ids;
     const auto &bead_is_frozen = network.bead_is_frozen;
     // Persist the generated network before opening the simulation engine.
-    if (!write_initial_data(par, network)) {
+    if (!WriteInitialData(par, network)) {
         std::fprintf(stderr, "error: cannot write %s\n", par.ecm.data_file.c_str());
         return false;
     }
@@ -138,18 +123,18 @@ bool LammpsEngine::initialize(const SimulationParameters &par, const ECMNetworkV
 
     try {
         // Set units, atom mapping, and dimensional boundary conditions.
-        command("units lj");
-        command("atom_style molecular");
-        command("atom_modify map yes");
-        if (is_2d) command("dimension 2");
-        command(is_2d ? "boundary f f p" : "boundary f f f");
+        ExecuteCommand("units lj");
+        ExecuteCommand("atom_style molecular");
+        ExecuteCommand("atom_modify map yes");
+        if (is_2d) ExecuteCommand("dimension 2");
+        ExecuteCommand(is_2d ? "boundary f f p" : "boundary f f f");
 
         // Reserve additional bond and special-neighbor capacity before dynamic insertion.
         const double degree = 2.0 + std::max(0, par.ecm.crosslink_max_per_bead);
         const int extra_special = static_cast<int>(std::min(
             bead_lammps_ids.empty() ? 0.0 : static_cast<double>(bead_lammps_ids.size() - 1),
             degree + degree * (degree - 1) + degree * (degree - 1) * (degree - 1)));
-        command("read_data " + par.ecm.data_file +
+        ExecuteCommand("read_data " + par.ecm.data_file +
                            " extra/bond/per/atom " + std::to_string(std::max(0, par.ecm.crosslink_max_per_bead)) +
                            " extra/special/per/atom " + std::to_string(extra_special));
 
@@ -173,28 +158,22 @@ LammpsEngine::~LammpsEngine() {
     }
 }
 
-/**
- * @brief Configure groups, harmonic coefficients, boundary freezing, and planar constraints.
- * @param par Authoritative material mechanics and dimensionality.
- * @param types Pair/bin registry for crosslink coefficients.
- * @return No value; preserves the existing command and coefficient order.
- */
-void LammpsEngine::configure_mechanics(const SimulationParameters &par, const std::vector<CrosslinkType> &types) {
+void LammpsEngine::ConfigureMechanics(const SimulationParameters &par, const std::vector<CrosslinkType> &types) {
     const bool is_2d = par.domain.sizez == 1;
-    command("log fibers.log");
-    command("group mobile type 2");
-    command("group boundary_beads type 1");
-    command("group adhesion_beads empty");
+    ExecuteCommand("log fibers.log");
+    ExecuteCommand("group mobile type 2");
+    ExecuteCommand("group boundary_beads type 1");
+    ExecuteCommand("group adhesion_beads empty");
 
     // Read fiber mechanics from the authoritative material records.
-    command("bond_style harmonic");
-    command("angle_style harmonic");
+    ExecuteCommand("bond_style harmonic");
+    ExecuteCommand("angle_style harmonic");
     for (std::size_t i = 0; i < par.ecm.fiber_type_parameters.size(); ++i) {
         const auto &fiber = par.ecm.fiber_type_parameters[i];
-        command("bond_coeff " + std::to_string(i + 1) + " " +
+        ExecuteCommand("bond_coeff " + std::to_string(i + 1) + " " +
             std::to_string(0.5 * fiber.stretching_stiffness) + " " +
             std::to_string(fiber.stretching_rest_length));
-        command("angle_coeff " + std::to_string(i + 1) + " " +
+        ExecuteCommand("angle_coeff " + std::to_string(i + 1) + " " +
             std::to_string(0.5 * fiber.bending_stiffness) + " " +
             std::to_string(fiber.bending_rest_angle));
     }
@@ -204,89 +183,53 @@ void LammpsEngine::configure_mechanics(const SimulationParameters &par, const st
         const auto &type = types[i];
         const auto &pair = par.ecm.crosslink_parameters[type.parameter_index];
         const auto lammpsType = par.ecm.fiber_type_parameters.size() + i + 1;
-        command("bond_coeff " + std::to_string(lammpsType) + " " +
+        ExecuteCommand("bond_coeff " + std::to_string(lammpsType) + " " +
             std::to_string(0.5 * pair.stiffness) + " " +
-            std::to_string(crosslink_rest_length(pair, type.rest_length_bin)));
+            std::to_string(CrosslinkRestLength(pair, type.rest_length_bin)));
     }
 
     // Keep frozen beads fixed during minimization and constrain planar forces.
-    command("fix freeze boundary_beads setforce 0.0 0.0 0.0");
+    ExecuteCommand("fix freeze boundary_beads setforce 0.0 0.0 0.0");
     if (is_2d)
-        command("fix 2d mobile enforce2d");
+        ExecuteCommand("fix 2d mobile enforce2d");
 }
 
-/**
- * @brief Enable the uniform-noise Brownian integrator on mobile beads.
- * @param par Timestep, thermal energy, seed, and drag settings.
- * @return No value; throws when the installed engine lacks the BROWNIAN package.
- */
-void LammpsEngine::configure_brownian(const SimulationParameters &par) {
+void LammpsEngine::ConfigureBrownian(const SimulationParameters &par) {
     if (!lammps_has_style(lmp, "fix", "brownian"))
         throw std::runtime_error("LAMMPS must be built with the BROWNIAN package");
-    command("timestep " + std::to_string(par.ecm.md_timestep));
-    command(
+    ExecuteCommand("timestep " + std::to_string(par.ecm.md_timestep));
+    ExecuteCommand(
         "fix integrate mobile brownian " + std::to_string(par.ecm.md_thermal_energy) + " " +
         std::to_string(par.ecm.seed) + " gamma_t " +
         std::to_string(par.ecm.md_drag_coefficient) + " rng uniform");
 }
 
-/**
- * @brief Advance the simulation by the requested number of integration steps.
- * @param steps Nonnegative MD step count; zero performs an engine setup/evaluation.
- * @return No value.
- */
-void LammpsEngine::run_steps(int steps) {
-    command("run " + std::to_string(steps));
+void LammpsEngine::RunSteps(int steps) {
+    ExecuteCommand("run " + std::to_string(steps));
 }
 
-/**
- * @brief Minimize with the existing CG policy and thermodynamic output interval.
- * @return No value; uses energy tolerance 1e-4, force tolerance 1e-6 and the original limits.
- * @note Takes no arguments; preserves the original 10000-iteration/100000-evaluation limits.
- */
-void LammpsEngine::minimize() {
+void LammpsEngine::Minimize() {
     // Preserve the original tolerance values and argument order.
-    command("thermo 100");
-    command("min_style cg");
-    command("minimize " + std::to_string(1.0e-4) + " " + std::to_string(1.0e-6) + " 10000 100000");
+    ExecuteCommand("thermo 100");
+    ExecuteCommand("min_style cg");
+    ExecuteCommand("minimize " + std::to_string(1.0e-4) + " " + std::to_string(1.0e-6) + " 10000 100000");
 }
 
-/**
- * @brief Write the minimized custom trajectory using a run-0 dump.
- * @param path Output trajectory path, overwritten by LAMMPS.
- * @return No value.
- */
-void LammpsEngine::write_relaxed_reference(const std::string &path) {
-    command("dump relaxed all custom 1 " + path + " id mol type x y z");
-    run_steps(0);
-    command("undump relaxed");
+void LammpsEngine::WriteRelaxedReference(const std::string &path) {
+    ExecuteCommand("dump relaxed all custom 1 " + path + " id mol type x y z");
+    RunSteps(0);
+    ExecuteCommand("undump relaxed");
 }
 
-/**
- * @brief Reset production time without reseeding the Brownian random stream.
- * @return No value; takes no arguments and resets the timestep to zero.
- */
-void LammpsEngine::reset_timestep() {
-    command("reset_timestep 0");
+void LammpsEngine::ResetTimestep() {
+    ExecuteCommand("reset_timestep 0");
 }
 
-/**
- * @brief Save the live geometry and topology without coefficient sections.
- * @param path Snapshot data-file path.
- * @return No value; keeps the original labels and numeric topology format.
- */
-void LammpsEngine::write_snapshot(const std::string &path) {
-    command("write_data \"" + path + "\" nocoeff");
+void LammpsEngine::WriteSnapshot(const std::string &path) {
+    ExecuteCommand("write_data \"" + path + "\" nocoeff");
 }
 
-/**
- * @brief Resolve stable atom IDs into a reusable paused position buffer.
- * @param ids One-based engine atom IDs indexed by C++ bead index.
- * @param positions Output buffer resized to ids.size(); capacity is reused.
- * @param planar Whether to return z=0 as in the original planar sampler.
- * @return No value; throws for missing/nonlocal IDs or unsupported ID representation.
- */
-void LammpsEngine::read_positions(const std::vector<int> &ids, std::vector<Vec3> &positions, bool planar) const {
+void LammpsEngine::ReadPositions(const std::vector<int> &ids, std::vector<Vec3> &positions, bool planar) const {
     // Resolve each stable ID independently of the engine's current atom storage ordering.
     const int nlocal = lammps_extract_setting(lmp, "nlocal");
     if (nlocal < 0 || static_cast<std::size_t>(nlocal) != ids.size())
@@ -310,15 +253,7 @@ void LammpsEngine::read_positions(const std::vector<int> &ids, std::vector<Vec3>
     }
 }
 
-/**
- * @brief Insert an ordered batch and rebuild special neighbors only on the last bond.
- * @param accepted Validated C++ endpoint indices and registered crosslink types.
- * @param ids Stable engine IDs indexed by bead index.
- * @param fiber_type_count Offset of the crosslink registry in LAMMPS bond-type numbering.
- * @param on_insert Callback recording each successful insertion; ECM reserves storage beforehand.
- * @return No value; repairs special neighbors for a successful partial batch before throwing.
- */
-void LammpsEngine::add_bonds(const std::vector<Crosslink> &accepted, const std::vector<int> &ids,
+void LammpsEngine::AddBonds(const std::vector<Crosslink> &accepted, const std::vector<int> &ids,
                             std::size_t fiber_type_count,
                             const std::function<void(const Crosslink &)> &on_insert) {
     std::size_t inserted = 0;
@@ -326,7 +261,7 @@ void LammpsEngine::add_bonds(const std::vector<Crosslink> &accepted, const std::
         for (std::size_t i = 0; i < accepted.size(); ++i) {
             const auto &bond = accepted[i];
             const int type = static_cast<int>(fiber_type_count) + bond.crosslink_type_index + 1;
-            command("create_bonds single/bond " + std::to_string(type) + " " +
+            ExecuteCommand("create_bonds single/bond " + std::to_string(type) + " " +
                 std::to_string(ids.at(bond.bead_a)) + " " + std::to_string(ids.at(bond.bead_b)) +
                 (i + 1 == accepted.size() ? " special yes" : " special no"));
             ++inserted;
@@ -334,20 +269,12 @@ void LammpsEngine::add_bonds(const std::vector<Crosslink> &accepted, const std::
         }
     } catch (...) {
         // stats changes no bonds; repair the successful partial batch before returning control.
-        if (inserted > 0) command("delete_bonds all stats special");
+        if (inserted > 0) ExecuteCommand("delete_bonds all stats special");
         throw;
     }
 }
 
-/**
- * @brief Remove existing crosslinks and report each successful removal.
- * @param selected Existing crosslink records identifying the bonds to remove.
- * @param ids Stable LAMMPS atom IDs indexed by C++ bead index.
- * @param fiber_type_count Offset of crosslink types in LAMMPS bond numbering.
- * @param on_remove Callback invoked after each successful bond removal.
- * @return No value.
- */
-void LammpsEngine::remove_bonds(const std::vector<Crosslink> &selected, const std::vector<int> &ids, std::size_t fiber_type_count, const std::function<void(const Crosslink &)> &on_remove) {
+void LammpsEngine::RemoveBonds(const std::vector<Crosslink> &selected, const std::vector<int> &ids, std::size_t fiber_type_count, const std::function<void(const Crosslink &)> &on_remove) {
     if (selected.empty()) return;
 
     std::vector<LammpsBondToDelete> bonds;
@@ -357,7 +284,7 @@ void LammpsEngine::remove_bonds(const std::vector<Crosslink> &selected, const st
                          static_cast<int>(fiber_type_count) + bond.crosslink_type_index + 1});
     }
     std::string fallback_reason;
-    if (delete_lammps_bonds_bulk(lmp, bonds, [this](const std::string &text) { command(text); }, fallback_reason)) {
+    if (DeleteLammpsBondsBulk(lmp, bonds, [this](const std::string &text) { ExecuteCommand(text); }, fallback_reason)) {
         for (const Crosslink &bond : selected) on_remove(bond);
         return;
     }
@@ -373,30 +300,26 @@ void LammpsEngine::remove_bonds(const std::vector<Crosslink> &selected, const st
         for (const Crosslink &bond : selected) {
             const int bond_type = static_cast<int>(fiber_type_count) + bond.crosslink_type_index + 1;
 
-            command("group ecm_crosslink_delete id " + std::to_string(ids.at(bond.bead_a)) + " " + std::to_string(ids.at(bond.bead_b)));
-            command("delete_bonds ecm_crosslink_delete bond " + std::to_string(bond_type) + " remove");
+            ExecuteCommand("group ecm_crosslink_delete id " + std::to_string(ids.at(bond.bead_a)) + " " + std::to_string(ids.at(bond.bead_b)));
+            ExecuteCommand("delete_bonds ecm_crosslink_delete bond " + std::to_string(bond_type) + " remove");
             ++removed;
             on_remove(bond);
-            command("group ecm_crosslink_delete delete");
+            ExecuteCommand("group ecm_crosslink_delete delete");
         }
     } catch (...) {
         // Repair special neighbors after any successfully removed bonds.
-        if (removed > 0) command("delete_bonds all stats special");
+        if (removed > 0) ExecuteCommand("delete_bonds all stats special");
         throw;
     }
 
-    if (removed > 0) command("delete_bonds all stats special");
+    if (removed > 0) ExecuteCommand("delete_bonds all stats special");
 }
 
-/**
- * @brief Query the number of atoms currently owned by the serial engine.
- * @return Engine atom count; takes no arguments.
- */
-double LammpsEngine::atom_count() const {
+double LammpsEngine::AtomCount() const {
     return lammps_get_natoms(lmp);
 }
 
-void LammpsEngine::visit_positions(
+void LammpsEngine::VisitPositions(
     const std::vector<int> &ids,
     const std::function<void(std::size_t, const double *)> &visit) const {
 
@@ -429,7 +352,7 @@ void LammpsEngine::visit_positions(
     }
 }
 
-void LammpsEngine::add_adhesion_beads(const std::vector<int> &atom_ids) {
+void LammpsEngine::AddAdhesionBeads(const std::vector<int> &atom_ids) {
     if (atom_ids.empty()) {
         return;
     }
@@ -441,13 +364,13 @@ void LammpsEngine::add_adhesion_beads(const std::vector<int> &atom_ids) {
         group_command << " " << atom_id;
     }
     
-    command(group_command.str());
+    ExecuteCommand(group_command.str());
     
-    command("group mobile clear");
-    command("group mobile subtract all boundary_beads adhesion_beads");
+    ExecuteCommand("group mobile clear");
+    ExecuteCommand("group mobile subtract all boundary_beads adhesion_beads");
 }
 
-void LammpsEngine::move_adhesion_beads(
+void LammpsEngine::MoveAdhesionBeads(
     const std::vector<int> &atom_ids,
     const std::vector<Vec3> &new_positions) {
 
@@ -496,7 +419,7 @@ void LammpsEngine::move_adhesion_beads(
     }
 }
 
-void LammpsEngine::remove_adhesion_beads(const std::vector<int> &atom_ids) {
+void LammpsEngine::RemoveAdhesionBeads(const std::vector<int> &atom_ids) {
     if (atom_ids.empty())
         return;
 
@@ -506,24 +429,24 @@ void LammpsEngine::remove_adhesion_beads(const std::vector<int> &atom_ids) {
     for (int atom_id : atom_ids)
         group_command << " " << atom_id;
 
-    command(group_command.str());
+    ExecuteCommand(group_command.str());
 
     // Save adhesions that are not being released.
-    command("group adhesion_remaining subtract adhesion_beads adhesion_release");
+    ExecuteCommand("group adhesion_remaining subtract adhesion_beads adhesion_release");
 
     // Replace the adhesion group with that saved set.
-    command("group adhesion_beads clear");
-    command("group adhesion_beads union adhesion_remaining");
+    ExecuteCommand("group adhesion_beads clear");
+    ExecuteCommand("group adhesion_beads union adhesion_remaining");
 
     // Rebuild the mobile group, including the released beads.
-    command("group mobile clear");
-    command("group mobile subtract all boundary_beads adhesion_beads");
+    ExecuteCommand("group mobile clear");
+    ExecuteCommand("group mobile subtract all boundary_beads adhesion_beads");
 
-    command("group adhesion_remaining delete");
-    command("group adhesion_release delete");
+    ExecuteCommand("group adhesion_remaining delete");
+    ExecuteCommand("group adhesion_release delete");
 }
 
-void LammpsEngine::visit_selected_positions(
+void LammpsEngine::VisitSelectedPositions(
     const std::vector<int> &ids,
     const std::vector<std::size_t> &bead_indices,
     const std::function<void(std::size_t, const double *)> &visit) const {

@@ -14,7 +14,7 @@ struct LammpsBondToDelete {
 
 // Returns false only when the LAMMPS layout is unsupported, before any mutation.
 // Throws on invalid topology or a failed cleanup; never retry after a cleanup failure.
-bool delete_lammps_bonds_bulk(
+bool DeleteLammpsBondsBulk(
     void *lmp, const std::vector<LammpsBondToDelete> &bonds,
     const std::function<void(const std::string &)> &command,
     std::string &fallback_reason);

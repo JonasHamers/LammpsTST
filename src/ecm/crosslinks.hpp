@@ -1,95 +1,17 @@
 /** @file crosslinks.hpp
- * @brief Material-pair records, quantization, and engine-independent initial/PDE crosslink selection.
+ * @brief Runtime crosslink selection from live bead positions and PDE concentrations.
  */
 #ifndef CROSSLINKS_HPP
 #define CROSSLINKS_HPP
 
-#include <vector>
-#include <array>
 #include <functional>
 #include <random>
+#include <vector>
+
 #include "Vec3.hpp"
-#include "../parameters/simulation_parameters.hpp"
+#include "crosslink_types.hpp"
 
-/** @brief Registry entry referring to parameters, without copying physical coefficients. */
-struct CrosslinkType {
-    int parameter_index;  ///< Index in par.ecm.crosslink_parameters.
-    int rest_length_bin;  ///< Zero-based bin; nominal length is (bin + 1) times the spacing.
-};
-
-/** @brief One crosslink; endpoints index C++ bead records, independently of LAMMPS storage. */
-struct Crosslink {
-    int bead_a;  ///< Zero-based first bead index.
-    int bead_b;  ///< Zero-based second bead index.
-    int crosslink_type_index;  ///< Zero-based index in the shared CrosslinkType registry.
-};
-
-/**
- * @brief Count the positive quantized lengths not exceeding a pair cutoff.
- * @param parameters Validated material-pair settings.
- * @return Number of available bins; throws for an unsupported table size or precision.
- */
-int crosslink_bin_count(const CrosslinkParameters &parameters);
-
-/**
- * @brief Calculate an equilibrium length from its authoritative spacing.
- * @param parameters Validated material-pair settings.
- * @param bin Zero-based valid rest-length bin.
- * @return Equilibrium length rounded to nine decimal places.
- */
-double crosslink_rest_length(const CrosslinkParameters &parameters, int bin);
-
-/**
- * @brief Find an enabled unordered material pair.
- * @param parameters Material-pair table.
- * @param material_a First zero-based fiber type.
- * @param material_b Second zero-based fiber type.
- * @return Table index, or -1 when the pair is disabled.
- */
-int find_crosslink_parameters(const std::vector<CrosslinkParameters> &parameters, int material_a, int material_b);
-
-/**
- * @brief Select the closest available quantized length for a material pair.
- * @param parameters Authoritative pair settings.
- * @param types Shared registry, ordered by pair and increasing rest-length bin.
- * @param parameter_index Enabled pair's table index.
- * @param distance Separation at formation.
- * @return Registry index; midpoint ties choose the larger rest length.
- */
-int quantized_crosslink_type(const std::vector<CrosslinkParameters> &parameters,
-                            const std::vector<CrosslinkType> &types,
-                            int parameter_index, double distance);
-
-/** @brief Select pair-specific density targets with weighted sampling and one shared degree cap. */
-class CrosslinkDensityDistributor {
-public:
-    /**
-     * @brief Borrow the settings and type registry for one initialization.
-     * @param parameters Authoritative pair settings, which must outlive the distributor.
-     * @param types Shared type registry, which must outlive the distributor.
-     * @param max_per_bead Total endpoint cap across all material pairs.
-     * @param seed Seed restarted for each selection.
-     */
-    CrosslinkDensityDistributor(const std::vector<CrosslinkParameters> &parameters,
-                                const std::vector<CrosslinkType> &types,
-                                int max_per_bead, unsigned seed);
-
-    /**
-     * @brief Select every pair's rounded density target using exponential random keys.
-     * @param positions Initial coordinates indexed by bead index.
-     * @param materials Zero-based fiber type for each bead; same length as positions.
-     * @return Crosslinks meeting all targets, or throws if greedy selection cannot meet them.
-     * @note Same-fiber and already fiber-bonded pairs remain eligible, preserving initialization rules.
-     * @note A global weighted ordering avoids processing material pairs in table-row priority order.
-     */
-    std::vector<Crosslink> select_bonds(const std::vector<Vec3> &positions,
-                                      const std::vector<int> &materials) const;
-private:
-    const std::vector<CrosslinkParameters> &parameters_;  ///< Borrowed authoritative settings.
-    const std::vector<CrosslinkType> &types_;  ///< Borrowed registry.
-    int max_per_bead_;  ///< Shared total endpoint cap.
-    unsigned seed_;  ///< Initialization random seed.
-};
+struct SimulationParameters;
 struct ECMNetworkView;
 
 /**
@@ -100,8 +22,8 @@ struct ECMNetworkView;
 using ConcentrationSampler2D = std::function<double(int x, int y)>;
 
 /**
- * @brief Choose initial and PDE-driven crosslinks without accessing LAMMPS or owning network state.
- * @note Parameters and topology are borrowed per call; only the PDE RNG and a position scratch buffer persist.
+ * @brief Select PDE-driven crosslink additions and deletions without accessing LAMMPS or owning network state.
+ * @note Parameters and topology are borrowed per call; independent RNGs for addition and deletion and a position scratch buffer persist.
  */
 class CrosslinkModel {
 public:
@@ -109,24 +31,14 @@ public:
     using PositionReader = std::function<void(std::vector<Vec3> &)>;
 
     /**
-     * @brief Start the independent persistent PDE random stream.
-     * @param seed Parameter-file seed; this random stream is independent of geometry generation.
+     * @brief Seed the independent persistent formation and deletion random streams.
+     * @param seed Parameter-file seed; the streams are independent of geometry generation.
      */
     explicit CrosslinkModel(unsigned seed) : pdeRng(seed), deletionRng(seed ^ 0x9e3779b9u) {}
 
     /**
-     * @brief Select all initial material-pair density targets.
-     * @param par Authoritative physical and sampling settings.
-     * @param network Borrowed initial network and registered crosslink types.
-     * @return Initial crosslinks; does not modify the supplied network.
-     */
-    std::vector<Crosslink> select_initial_crosslinks(
-        const SimulationParameters &par,
-        const ECMNetworkView &network) const;
-
-    /**
      * @brief Validate a planar field and select new crosslinks from current bead positions.
-     * @param concentrations Nonnegative finite LOX values indexed [x][y] over the extended grid.
+     * @param concentrations Callback supplying finite, nonnegative LOX values at physical grid coordinates.
      * @param mdTimePerCycle MD time represented by this coupling call.
      * @param par Authoritative settings; sizez must equal 1.
      * @param network Borrowed membership, topology, and crosslink registry.
@@ -134,7 +46,7 @@ public:
      * @return Accepted crosslinks in insertion order, without modifying engine or network.
      * @note Advances the PDE RNG only during sampling; keeps the original N/2 trial and rejection rules.
      */
-    std::vector<Crosslink> select_PDE_crosslinks(
+    std::vector<Crosslink> SelectPDECrosslinks(
         const ConcentrationSampler2D &concentrations,
         double mdTimePerCycle,
         const SimulationParameters &par,
@@ -150,21 +62,39 @@ public:
      * @param read_positions Callback supplying a paused snapshot by bead index.
      * @return Accepted crosslinks, using the same rules as the planar overload.
      */
-    std::vector<Crosslink> select_PDE_crosslinks(
+    std::vector<Crosslink> SelectPDECrosslinks(
         const std::vector<std::vector<std::vector<double>>> &concentrations,
         double mdTimePerCycle,
         const SimulationParameters &par,
         const ECMNetworkView &network,
         const PositionReader &read_positions);
     
-    std::vector<Crosslink> select_PDE_crosslinks_to_delete(
+    /**
+     * @brief Select crosslinks to remove using a planar MMP field.
+     * @param concentrations Callback supplying finite, nonnegative MMP values by grid coordinate.
+     * @param mdTimePerCycle MD time represented by this coupling call.
+     * @param par Simulation settings and deletion parameters for a planar network.
+     * @param network Borrowed crosslink records and type registry.
+     * @param read_positions Callback supplying a paused snapshot by bead index.
+     * @return Selected crosslinks in traversal order.
+     */
+    std::vector<Crosslink> SelectPDECrosslinksToDelete(
         const ConcentrationSampler2D &concentrations,
         double mdTimePerCycle,
         const SimulationParameters &par,
         const ECMNetworkView &network,
         const PositionReader &read_positions);
     
-    std::vector<Crosslink> select_PDE_crosslinks_to_delete(
+    /**
+     * @brief Select crosslinks to remove using a volumetric MMP field.
+     * @param concentrations Finite, nonnegative MMP values indexed [x][y][z].
+     * @param mdTimePerCycle MD time represented by this coupling call.
+     * @param par Simulation settings and deletion parameters for a volumetric network.
+     * @param network Borrowed crosslink records and type registry.
+     * @param read_positions Callback supplying a paused snapshot by bead index.
+     * @return Selected crosslinks in traversal order.
+     */
+    std::vector<Crosslink> SelectPDECrosslinksToDelete(
         const std::vector<std::vector<std::vector<double>>> &concentrations,
         double mdTimePerCycle,
         const SimulationParameters &par,
@@ -181,7 +111,7 @@ private:
      * @param read_positions Callback filling the reusable scratch buffer after early-exit checks.
      * @return Accepted bonds; the caller commits them and records only successful insertions.
      */
-    std::vector<Crosslink> sample_pde_crosslinks(
+    std::vector<Crosslink> SamplePDECrosslinks(
         const std::function<double(int, int, int)> &concentration,
         double mdTimePerCycle,
         const SimulationParameters &par,
@@ -189,7 +119,7 @@ private:
         const PositionReader &read_positions);
 
     std::mt19937 pdeRng;  ///< Persistent PDE stream, advanced identically to the original ECM sampler.
-    std::mt19937 deletionRng;
+    std::mt19937 deletionRng;  ///< Persistent MMP deletion stream.
     
     std::vector<Vec3> live_positions;  ///< Reused paused snapshot; never authoritative network state.
 };

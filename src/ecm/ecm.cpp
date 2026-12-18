@@ -2,6 +2,9 @@
  * @brief Parameter loading, network construction, and coordination of engine/model operations.
  */
 #include "ecm.hpp"
+#include "crosslink_types.hpp"
+#include "initial_crosslinks.hpp"
+#include "../adhesions/cell_ecm_interactions.hpp"
 #include <tuple>
 
 #include <algorithm>
@@ -20,7 +23,7 @@
 
 
 
-void ECM::validate_and_derive_parameters() {
+void ECM::ValidateAndDeriveParameters() {
     par.ValidateECM();
 
     if (par.ecm.fiber_type_parameters.empty())
@@ -67,7 +70,7 @@ void ECM::validate_and_derive_parameters() {
             throw std::invalid_argument("Invalid crosslink material pair, density, stiffness, cutoff, or spacing");
         if (!enabledPairs.insert({pair.material_a, pair.material_b}).second)
             throw std::invalid_argument("Duplicate unordered crosslink material pair");
-        registrySize += crosslink_bin_count(pair);
+        registrySize += CrosslinkBinCount(pair);
         if (registrySize > std::numeric_limits<int>::max())
             throw std::invalid_argument("Too many LAMMPS bond types");
     }
@@ -110,13 +113,7 @@ void ECM::validate_and_derive_parameters() {
         grid_extent(geometry.box_lower.z, geometry.box_upper.z, geometry.grid_origin[2]);
 }
 
-/**
- * @brief Decide whether a generated bead is fixed by the boundary policy.
- * @param pos Coordinate in the extended box.
- * @return True for a configured frozen strip, otherwise false.
- * @note When boundary_fix_all is false, only enabled top/bottom strips are tested.
- */
-bool ECM::bead_is_in_edge(const Vec3 &pos) {
+bool ECM::BeadIsInEdge(const Vec3 &pos) {
     const auto &lower = geometry_.active_lower;
     const auto &upper = geometry_.active_upper;
 
@@ -130,11 +127,7 @@ bool ECM::bead_is_in_edge(const Vec3 &pos) {
            (par.domain.sizez != 1 && (pos.z < lower.z || pos.z >= upper.z));
 }
 
-/**
- * @brief Sample fibers in a two-dimensional simulation space.
- * @return Vector of bead positions of the fiber.
- */
-std::vector<Vec3> ECM::sample_fiber2D(const FiberTypeParameters &type, std::mt19937 &rng) {
+std::vector<Vec3> ECM::SampleFiber2D(const FiberTypeParameters &type, std::mt19937 &rng) {
     const auto &lower = geometry_.active_lower;
     const auto &upper = geometry_.active_upper;
     std::uniform_real_distribution<double> x_dist(lower.x, upper.x);
@@ -162,15 +155,8 @@ std::vector<Vec3> ECM::sample_fiber2D(const FiberTypeParameters &type, std::mt19
     return fiber_bead_positions;
 }
 
-/**
- * @brief Generate fibers in a three-dimensional space with optional forbidden volume implementation.
- * @param type gives the parameters of the requested fiber.
- * @param rng forwards the random sampler.
- * @return Bead positons of the fibers.
- * @note Does not take into consideration that excluded volume means increased overall density of fibers.
- */
 using ExcludedVolume = std::vector<std::vector<std::vector<bool>>>;
-std::vector<Vec3> ECM::sample_fiber3D(const FiberTypeParameters &type, std::mt19937 &rng, const ExcludedVolume *excluded_volume) {
+std::vector<Vec3> ECM::SampleFiber3D(const FiberTypeParameters &type, std::mt19937 &rng, const ExcludedVolume *excluded_volume) {
     const auto is_excluded = [excluded_volume](int x, int y, int z) {
         return excluded_volume != nullptr && (*excluded_volume)[x][y][z];
     };
@@ -250,12 +236,7 @@ std::vector<Vec3> ECM::sample_fiber3D(const FiberTypeParameters &type, std::mt19
     return fiber_bead_positions;
 }
 
-/**
- * @brief Generate initial bead arrays, stretching bonds, and bending triplets.
- * @return No value.
- * @note C++ bead/fiber indices are zero-based; bead_lammps_ids contains stable one-based engine IDs.
- */
-void ECM::build_ecm() {
+void ECM::BuildECM() {
     // Prepare independent geometry distributions for the selected dimension.
     std::mt19937 rng(par.ecm.seed);
 
@@ -280,10 +261,10 @@ void ECM::build_ecm() {
             
             std::vector<Vec3> fiber_bead_positions;
             if (par.domain.sizez != 1.0) {
-                fiber_bead_positions = sample_fiber3D(type, rng);
+                fiber_bead_positions = SampleFiber3D(type, rng);
             }
             else {
-                fiber_bead_positions = sample_fiber2D(type, rng);
+                fiber_bead_positions = SampleFiber2D(type, rng);
             }
 
             const int base = static_cast<int>(initial_bead_positions.size());
@@ -292,7 +273,7 @@ void ECM::build_ecm() {
                 bead_lammps_ids.push_back(base + b + 1);
                 initial_bead_positions.push_back(fiber_bead_positions[b]);
                 bead_fiber_indices.push_back(fiber);
-                bead_is_frozen.push_back(bead_is_in_edge(fiber_bead_positions[b]));
+                bead_is_frozen.push_back(BeadIsInEdge(fiber_bead_positions[b]));
                 bead_is_adhesion.push_back(false);
             }
             // Assign stretching and bending types independently of frozen/mobile atom types.
@@ -307,196 +288,126 @@ void ECM::build_ecm() {
 }
 
 ECM::ECM(const SimulationParameters &settings) : par(settings) {
-    validate_and_derive_parameters();
+    ValidateAndDeriveParameters();
     crosslink_model = std::make_unique<CrosslinkModel>(par.ecm.seed);
     adhesion_model = std::make_unique<AdhesionModel>(par.ecm.seed);
-    build_ecm();
+    BuildECM();
     bead_index_by_id.reserve(bead_lammps_ids.size());
     for (std::size_t i = 0; i < bead_lammps_ids.size(); ++i)
         bead_index_by_id.emplace(bead_lammps_ids[i], i);
-    create_initial_crosslinks();
-    if (!engine.initialize(par, network_view()))
+    CreateInitialCrosslinks();
+    if (!engine.Initialize(par, NetworkView()))
         throw std::runtime_error("LAMMPS setup failed");
 }
 
-/**
- * @brief Borrow network arrays without copying or transferring ownership.
- * @return Read-only references valid during a synchronous engine/model operation.
- * @note Takes no arguments; the returned view must not outlive this ECM.
- */
-ECMNetworkView ECM::network_view() const {
+ECMNetworkView ECM::NetworkView() const {
     return {bead_lammps_ids, initial_bead_positions, bead_fiber_indices, fiber_type_indices,
             bead_is_frozen, fiber_stretching_pairs, fiber_bending_triplets,
             crosslinks, crosslink_types, geometry_};
 }
 
-/**
- * @brief Register material-pair bins and select each pair's initial density target.
- * @return No value.
- * @note Uses par and initial coordinates; types are needed even when initial density is zero.
- */
-void ECM::create_initial_crosslinks() {
+void ECM::CreateInitialCrosslinks() {
     // Registry entries reference pair/bin identities; coefficients are never duplicated.
     for (std::size_t pair = 0; pair < par.ecm.crosslink_parameters.size(); ++pair)
-        for (int bin = 0; bin < crosslink_bin_count(par.ecm.crosslink_parameters[pair]); ++bin)
+        for (int bin = 0; bin < CrosslinkBinCount(par.ecm.crosslink_parameters[pair]); ++bin)
             crosslink_types.push_back({static_cast<int>(pair), bin});
-    crosslinks = crosslink_model->select_initial_crosslinks(par, network_view());
+    crosslinks = SelectInitialCrosslinks(par, NetworkView());
 }
 
-/**
- * @brief Configure mechanics, optionally settle with Brownian dynamics, then minimize.
- * @param brownian Whether to enable Brownian integration before settling and for later MD.
- * @param settling_steps Number of settling steps when Brownian dynamics is enabled.
- * @return No value; writes the existing relaxed_fibers.lammpstrj reference.
- * @note Call once after construction; false preserves the minimization-only workflow.
- */
-void ECM::prepare_simulation(bool brownian, int settling_steps) {
-    engine.configure_mechanics(par, crosslink_types);
+void ECM::PrepareSimulation(bool brownian, int settling_steps) {
+    engine.ConfigureMechanics(par, crosslink_types);
     if (brownian) {
-        engine.configure_brownian(par);
-        engine.run_steps(settling_steps);
+        engine.ConfigureBrownian(par);
+        engine.RunSteps(settling_steps);
     }
-    engine.minimize();
-    engine.write_relaxed_reference("relaxed_fibers.lammpstrj");
+    engine.Minimize();
+    engine.WriteRelaxedReference("relaxed_fibers.lammpstrj");
 }
 
-/**
- * @brief Advance the owned simulation while retaining its configured integrator and RNG state.
- * @param steps Number of MD steps.
- * @return No value; production scheduling remains the caller's responsibility.
- */
-void ECM::run_steps(int steps) {
-    engine.run_steps(steps);
+void ECM::RunSteps(int steps) {
+    engine.RunSteps(steps);
 }
 
-/**
- * @brief Start production timestep numbering at zero.
- * @return No value; takes no arguments and does not reseed either random stream.
- */
-void ECM::reset_timestep() {
-    engine.reset_timestep();
+void ECM::ResetTimestep() {
+    engine.ResetTimestep();
 }
 
-/**
- * @brief Save current positions and topology through the engine adapter.
- * @param path Output LAMMPS data-file path.
- * @return No value; coefficients are omitted as before.
- */
-void ECM::write_snapshot(const std::string &path) {
-    engine.write_snapshot(path);
+void ECM::WriteSnapshot(const std::string &path) {
+    engine.WriteSnapshot(path);
 }
 
-/**
- * @brief Query the current live bead count.
- * @return Atom count from the owned engine; takes no arguments.
- */
-double ECM::bead_count() const {
-    return engine.atom_count();
+double ECM::BeadCount() const {
+    return engine.AtomCount();
 }
 
-/**
- * @brief Insert a prepared crosslink into LAMMPS and append its C++ record.
- * @param crosslink Validated C++ bead indices and a registered material-pair/bin type.
- * @return No value.
- * @note Call between completed run/minimize commands; this primitive does not validate endpoints.
- * @note Storage is reserved before insertion; LAMMPS failures propagate.
- */
-void ECM::create_crosslink(Crosslink crosslink) {
-    create_crosslinks({crosslink});
+void ECM::CreateCrosslink(Crosslink crosslink) {
+    CreateCrosslinks({crosslink});
 }
 
-/**
- * @brief Commit an accepted batch and append records after each successful engine insertion.
- * @param accepted Crosslinks in selection order.
- * @return No value; successful earlier insertions remain if a later command fails.
- */
-void ECM::create_crosslinks(const std::vector<Crosslink> &accepted) {
+void ECM::CreateCrosslinks(const std::vector<Crosslink> &accepted) {
     if (accepted.empty()) return;
     crosslinks.reserve(crosslinks.size() + accepted.size());
-    engine.add_bonds(accepted, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
+    engine.AddBonds(accepted, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
         [this](const Crosslink &bond) { crosslinks.push_back(bond); });
 }
 
-/**
- * @brief Attempt concentration-dependent crosslinks in a planar network.
- * @param concentrations Finite nonnegative LOX values indexed [x][y] over the extended unit-cell grid.
- * @param mdTimePerCycle Elapsed MD time, timestep multiplied by steps per cycle.
- * @return No value.
- * @note Uses par.ecm.crosslink_formation_rate_constant, supplied by the parameter file.
- * @note Samples floor(in-domain beads / 2) trials using live positions, including frozen beads.
- * @note Cell lookup uses floor(position); call between completed LAMMPS commands.
- * @note Partial successful insertions remain if a later insertion fails.
- */
-void ECM::create_PDE_crosslinks(const ConcentrationSampler2D &concentrations,
+void ECM::CreatePDECrosslinks(const ConcentrationSampler2D &concentrations,
                                double mdTimePerCycle) {
-    create_crosslinks(select_PDE_crosslinks_to_create(concentrations, mdTimePerCycle));
+    CreateCrosslinks(SelectPDECrosslinksToCreate(concentrations, mdTimePerCycle));
 }
 
-/**
- * @brief Attempt concentration-dependent crosslinks in a volumetric network.
- * @param concentrations Finite nonnegative LOX values indexed [x][y][z] over the extended unit-cell grid.
- * @param mdTimePerCycle Elapsed MD time for one coupling cycle.
- * @return No value.
- * @note Uses par.ecm.crosslink_formation_rate_constant and the same sampling rules as the 2D overload; the test driver selects the overload from sizez.
- */
-void ECM::create_PDE_crosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations,
+void ECM::CreatePDECrosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations,
                                double mdTimePerCycle) {
-    create_crosslinks(select_PDE_crosslinks_to_create(concentrations, mdTimePerCycle));
+    CreateCrosslinks(SelectPDECrosslinksToCreate(concentrations, mdTimePerCycle));
 }
 
-std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
+std::vector<Crosslink> ECM::SelectPDECrosslinksToCreate(
     const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
-    return crosslink_model->select_PDE_crosslinks(
-        concentrations, mdTimePerCycle, par, network_view(),
+    return crosslink_model->SelectPDECrosslinks(
+        concentrations, mdTimePerCycle, par, NetworkView(),
         [this](std::vector<Vec3> &positions) {
-            engine.read_positions(bead_lammps_ids, positions, true);
+            engine.ReadPositions(bead_lammps_ids, positions, true);
         });
 }
 
-std::vector<Crosslink> ECM::select_PDE_crosslinks_to_create(
+std::vector<Crosslink> ECM::SelectPDECrosslinksToCreate(
     const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
-    return crosslink_model->select_PDE_crosslinks(
-        concentrations, mdTimePerCycle, par, network_view(),
+    return crosslink_model->SelectPDECrosslinks(
+        concentrations, mdTimePerCycle, par, NetworkView(),
         [this](std::vector<Vec3> &positions) {
-            engine.read_positions(bead_lammps_ids, positions, false);
+            engine.ReadPositions(bead_lammps_ids, positions, false);
         });
 }
 
-std::vector<Crosslink> ECM::select_PDE_crosslinks_to_delete(
+std::vector<Crosslink> ECM::SelectPDECrosslinksToDelete(
     const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
-    return crosslink_model->select_PDE_crosslinks_to_delete(
-        concentrations, mdTimePerCycle, par, network_view(),
+    return crosslink_model->SelectPDECrosslinksToDelete(
+        concentrations, mdTimePerCycle, par, NetworkView(),
         [this](std::vector<Vec3> &positions) {
-            engine.read_positions(bead_lammps_ids, positions, true);
+            engine.ReadPositions(bead_lammps_ids, positions, true);
         });
 }
 
-std::vector<Crosslink> ECM::select_PDE_crosslinks_to_delete(
+std::vector<Crosslink> ECM::SelectPDECrosslinksToDelete(
     const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
-    return crosslink_model->select_PDE_crosslinks_to_delete(
-        concentrations, mdTimePerCycle, par, network_view(),
+    return crosslink_model->SelectPDECrosslinksToDelete(
+        concentrations, mdTimePerCycle, par, NetworkView(),
         [this](std::vector<Vec3> &positions) {
-            engine.read_positions(bead_lammps_ids, positions, false);
+            engine.ReadPositions(bead_lammps_ids, positions, false);
         });
 }
 
-void ECM::delete_PDE_crosslinks(const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
+void ECM::DeletePDECrosslinks(const ConcentrationSampler2D &concentrations, double mdTimePerCycle) {
     
-    delete_crosslinks(select_PDE_crosslinks_to_delete(concentrations, mdTimePerCycle));
+    DeleteCrosslinks(SelectPDECrosslinksToDelete(concentrations, mdTimePerCycle));
 }
 
-void ECM::delete_PDE_crosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
+void ECM::DeletePDECrosslinks(const std::vector<std::vector<std::vector<double>>> &concentrations, double mdTimePerCycle) {
     
-    delete_crosslinks(select_PDE_crosslinks_to_delete(concentrations, mdTimePerCycle));
+    DeleteCrosslinks(SelectPDECrosslinksToDelete(concentrations, mdTimePerCycle));
 }
 
-/**
- * @brief Remove selected crosslinks from LAMMPS and the ECM records.
- * @param selected Unique crosslink records copied from the current network.
- * @return No value; successful earlier removals remain if a later one fails.
- * @note Call only between completed simulation commands.
- */
-void ECM::delete_crosslinks(const std::vector<Crosslink> &selected) {
+void ECM::DeleteCrosslinks(const std::vector<Crosslink> &selected) {
     if (selected.empty()) {
         return;
     }
@@ -519,9 +430,9 @@ void ECM::delete_crosslinks(const std::vector<Crosslink> &selected) {
     // Keep the deletion list stable while modifying the network records.
     const std::vector<Crosslink> to_remove = selected;
     
-    engine.remove_bonds(to_remove, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
+    engine.RemoveBonds(to_remove, bead_lammps_ids, par.ecm.fiber_type_parameters.size(),
         [this](const Crosslink &removed) {
-            // Find the matching endpoints and reigstered crosslink type.
+            // Find the matching endpoints and registered crosslink type.
             const auto match = std::find_if(crosslinks.begin(), crosslinks.end(),
                     [&](const Crosslink &stored) {
                         const bool same_endpoints =
@@ -536,17 +447,57 @@ void ECM::delete_crosslinks(const std::vector<Crosslink> &selected) {
         if (match == crosslinks.end()) {
             throw std::logic_error("Removed crosslink has no matching ECM record");
         }
-        // The engine has removed this bond succesfully.
+        // The engine has removed this bond successfully.
         crosslinks.erase(match);
     });
 }
 
-std::vector<std::size_t> ECM::select_adhesion_candidates(const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested) {
-    
-    return adhesion_model->select_candidates(engine, bead_lammps_ids, bead_is_frozen, bead_is_adhesion, in_adhesion_zone, requested);
+void ECM::RemodelCrosslinks(
+    const ConcentrationSampler2D &lox, const ConcentrationSampler2D &mmp, double mdTimePerCycle) {
+    // Select both batches against the same network before applying either change.
+    const auto to_create = SelectPDECrosslinksToCreate(lox, mdTimePerCycle);
+    const auto to_delete = SelectPDECrosslinksToDelete(mmp, mdTimePerCycle);
+    DeleteCrosslinks(to_delete);
+    CreateCrosslinks(to_create);
 }
 
-void ECM::make_adhesions(const std::vector<std::size_t> &bead_indices) {
+std::size_t ECM::CreateInitialAdhesions(const std::function<bool(int, int)> &in_adhesion_zone) {
+    if (par.adhesions.num_initial_adhesions < 0)
+        throw std::invalid_argument("num_initial_adhesions must be nonnegative");
+
+    return CreateAdhesionsInZone(in_adhesion_zone, par.adhesions.num_initial_adhesions);
+}
+
+std::size_t ECM::CreateExtensionAdhesions(
+    const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested) {
+    return CreateAdhesionsInZone(in_adhesion_zone, requested);
+}
+
+void ECM::ApplyAdhesionMovesAndReleases(const CellECMInteractions &interactions) {
+    const auto &moves = interactions.move_adhesion_particles;
+    if (moves.par_id.size() != moves.new_pos.size())
+        throw std::invalid_argument("Adhesion move IDs and positions do not match");
+
+    // Resolve both sets of atom IDs before changing the engine.
+    std::vector<std::size_t> moved_indices;
+    std::vector<Vec3> new_positions;
+    moved_indices.reserve(moves.par_id.size());
+    new_positions.reserve(moves.new_pos.size());
+    for (std::size_t i = 0; i < moves.par_id.size(); ++i) {
+        moved_indices.push_back(BeadIndexFromId(moves.par_id[i]));
+        new_positions.push_back(Vec3{moves.new_pos[i].x, moves.new_pos[i].y, 0.0});
+    }
+
+    std::vector<std::size_t> released_indices;
+    released_indices.reserve(interactions.remove_adhesion_particles.par_id.size());
+    for (int id : interactions.remove_adhesion_particles.par_id)
+        released_indices.push_back(BeadIndexFromId(id));
+
+    MoveAdhesions(moved_indices, new_positions);
+    ReleaseAdhesions(released_indices);
+}
+
+void ECM::MakeAdhesions(const std::vector<std::size_t> &bead_indices) {
     std::vector<int> atom_ids;
     atom_ids.reserve(bead_indices.size());
     
@@ -561,21 +512,22 @@ void ECM::make_adhesions(const std::vector<std::size_t> &bead_indices) {
         atom_ids.push_back(bead_lammps_ids[bead_index]);
     }
     
-    engine.add_adhesion_beads(atom_ids);
+    engine.AddAdhesionBeads(atom_ids);
     
     for (std::size_t bead_index : bead_indices) {
         bead_is_adhesion[bead_index] = true;
     }
 }
 
-std::size_t ECM::create_adhesions(const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested) {
+std::size_t ECM::CreateAdhesionsInZone(const std::function<bool(int, int)> &in_adhesion_zone, std::size_t requested) {
     
-    auto selected = select_adhesion_candidates(in_adhesion_zone, requested);
-    make_adhesions(selected);
+    auto selected = adhesion_model->SelectCandidates(
+        engine, bead_lammps_ids, bead_is_frozen, bead_is_adhesion, in_adhesion_zone, requested);
+    MakeAdhesions(selected);
     return selected.size();
 }
 
-void ECM::move_adhesions(
+void ECM::MoveAdhesions(
     const std::vector<std::size_t> &bead_indices,
     const std::vector<Vec3> &new_positions) {
 
@@ -595,10 +547,10 @@ void ECM::move_adhesions(
         atom_ids.push_back(bead_lammps_ids[bead_index]);
     }
 
-    engine.move_adhesion_beads(atom_ids, new_positions);
+    engine.MoveAdhesionBeads(atom_ids, new_positions);
 }
 
-void ECM::release_adhesions(
+void ECM::ReleaseAdhesions(
     const std::vector<std::size_t> &bead_indices) {
 
     std::vector<int> atom_ids;
@@ -614,19 +566,19 @@ void ECM::release_adhesions(
         atom_ids.push_back(bead_lammps_ids[bead_index]);
     }
 
-    engine.remove_adhesion_beads(atom_ids);
+    engine.RemoveAdhesionBeads(atom_ids);
 
     for (std::size_t bead_index : bead_indices)
         bead_is_adhesion[bead_index] = false;
 }
 
-std::size_t ECM::bead_index_from_id(int atom_id) const {
+std::size_t ECM::BeadIndexFromId(int atom_id) const {
     return bead_index_by_id.at(atom_id);
 }
 
-void ECM::visit_selected_bead_positions(
+void ECM::VisitSelectedBeadPositions(
     const std::vector<std::size_t> &bead_indices,
     const std::function<void(std::size_t, const double *)> &visit) const {
 
-    engine.visit_selected_positions(bead_lammps_ids, bead_indices, visit);
+    engine.VisitSelectedPositions(bead_lammps_ids, bead_indices, visit);
 }

@@ -18,29 +18,29 @@ struct Fixture {
         const char *args[] = {"test", "-screen", "none", "-log", "none"};
         lmp = lammps_open_no_mpi(5, const_cast<char **>(args), nullptr);
         if (!lmp) throw std::runtime_error("Cannot open LAMMPS");
-        command("units lj");
-        command("atom_style molecular");
-        command("atom_modify map yes");
-        command(newton ? "newton on" : "newton off");
-        command("boundary f f f");
-        command("region box block 0 20 0 20 0 20");
-        command("create_box 1 box bond/types 3 extra/bond/per/atom 8 extra/special/per/atom 64");
-        command("mass 1 1");
+        ExecuteCommand("units lj");
+        ExecuteCommand("atom_style molecular");
+        ExecuteCommand("atom_modify map yes");
+        ExecuteCommand(newton ? "newton on" : "newton off");
+        ExecuteCommand("boundary f f f");
+        ExecuteCommand("region box block 0 20 0 20 0 20");
+        ExecuteCommand("create_box 1 box bond/types 3 extra/bond/per/atom 8 extra/special/per/atom 64");
+        ExecuteCommand("mass 1 1");
         for (int i = 0; i < 6; ++i)
-            command("create_atoms 1 single " + std::to_string(3 + 2 * i) + " 5 5");
-        command("pair_style zero 15.0");
-        command("pair_coeff * *");
-        command("bond_style harmonic");
-        command("bond_coeff * 1.0 1.0");
-        command("run 0");
-        command("create_bonds single/bond 1 1 2 special no");
-        command("create_bonds single/bond 2 1 3 special no");
-        command("create_bonds single/bond 2 3 4 special no");
-        command("create_bonds single/bond 2 1 4 special no");
-        command("create_bonds single/bond 3 5 6 special yes");
+            ExecuteCommand("create_atoms 1 single " + std::to_string(3 + 2 * i) + " 5 5");
+        ExecuteCommand("pair_style zero 15.0");
+        ExecuteCommand("pair_coeff * *");
+        ExecuteCommand("bond_style harmonic");
+        ExecuteCommand("bond_coeff * 1.0 1.0");
+        ExecuteCommand("run 0");
+        ExecuteCommand("create_bonds single/bond 1 1 2 special no");
+        ExecuteCommand("create_bonds single/bond 2 1 3 special no");
+        ExecuteCommand("create_bonds single/bond 2 3 4 special no");
+        ExecuteCommand("create_bonds single/bond 2 1 4 special no");
+        ExecuteCommand("create_bonds single/bond 3 5 6 special yes");
     }
     ~Fixture() { if (lmp) lammps_close(lmp); }
-    void command(const std::string &text) {
+    void ExecuteCommand(const std::string &text) {
         lammps_command(lmp, text.c_str());
         if (lammps_has_error(lmp)) {
             char message[512] = {};
@@ -48,11 +48,11 @@ struct Fixture {
             throw std::runtime_error(text + ": " + message);
         }
     }
-    bool remove(const std::vector<LammpsBondToDelete> &bonds) {
+    bool Remove(const std::vector<LammpsBondToDelete> &bonds) {
         std::string fallback_reason;
-        return delete_lammps_bonds_bulk(lmp, bonds, [this](const std::string &s) { command(s); }, fallback_reason);
+        return DeleteLammpsBondsBulk(lmp, bonds, [this](const std::string &s) { ExecuteCommand(s); }, fallback_reason);
     }
-    std::set<Bond> topology() {
+    std::set<Bond> Topology() {
         const auto *raw_count = lammps_extract_global(lmp, "nbonds");
         if (!raw_count) throw std::runtime_error("No LAMMPS bond count");
         const auto n = lammps_extract_setting(lmp, "bigint") == 8
@@ -75,39 +75,39 @@ struct Fixture {
     }
 };
 
-void require(bool condition, const char *message) {
+void Require(bool condition, const char *message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-template <typename F> void require_throw(F f) {
+template <typename F> void RequireThrow(F f) {
     try { f(); } catch (const std::exception &) { return; }
     throw std::runtime_error("Expected rejection");
 }
 
-void run_test(bool newton) {
+void RunTest(bool newton) {
     Fixture f(newton);
-    const auto original = f.topology();
-    require(original.size() == 5, "Incorrect initial topology");
-    require_throw([&] { f.remove({{1, 3, 2}, {3, 1, 2}}); });
-    require(f.topology() == original, "Duplicate request changed topology");
-    require_throw([&] { f.remove({{1, 3, 2}, {2, 6, 2}}); });
-    require(f.topology() == original, "Missing request changed topology");
+    const auto original = f.Topology();
+    Require(original.size() == 5, "Incorrect initial topology");
+    RequireThrow([&] { f.Remove({{1, 3, 2}, {3, 1, 2}}); });
+    Require(f.Topology() == original, "Duplicate request changed topology");
+    RequireThrow([&] { f.Remove({{1, 3, 2}, {2, 6, 2}}); });
+    Require(f.Topology() == original, "Missing request changed topology");
 
-    require(f.remove({{1, 3, 2}, {3, 4, 2}}), "Bulk path unavailable");
+    Require(f.Remove({{1, 3, 2}, {3, 4, 2}}), "Bulk path unavailable");
     const std::set<Bond> remaining{{1, 1, 2}, {2, 1, 4}, {3, 5, 6}};
-    require(f.topology() == remaining, "Wrong bonds removed");
-    f.command("run 0");
-    f.command("create_bonds single/bond 2 1 3 special yes");
+    Require(f.Topology() == remaining, "Wrong bonds removed");
+    f.ExecuteCommand("run 0");
+    f.ExecuteCommand("create_bonds single/bond 2 1 3 special yes");
     auto recreated = remaining;
     recreated.emplace(2, 1, 3);
-    require(f.topology() == recreated, "Could not recreate deleted bond");
-    f.command("run 0");
+    Require(f.Topology() == recreated, "Could not recreate deleted bond");
+    f.ExecuteCommand("run 0");
 
-    f.command("group disabled id 5 6");
-    f.command("delete_bonds disabled bond 3");
-    require_throw([&] { f.remove({{1, 3, 2}}); });
-    f.command("delete_bonds disabled bond 3 undo");
-    require(f.topology() == recreated, "Inactive-bond rejection changed topology");
+    f.ExecuteCommand("group disabled id 5 6");
+    f.ExecuteCommand("delete_bonds disabled bond 3");
+    RequireThrow([&] { f.Remove({{1, 3, 2}}); });
+    f.ExecuteCommand("delete_bonds disabled bond 3 undo");
+    Require(f.Topology() == recreated, "Inactive-bond rejection changed topology");
 }
 
 int main() {
@@ -117,12 +117,12 @@ int main() {
         void *empty = lammps_open_no_mpi(5, const_cast<char **>(args), nullptr);
         if (!empty) throw std::runtime_error("Cannot open LAMMPS for fallback test");
         std::string reason;
-        const bool fast = delete_lammps_bonds_bulk(empty, {{1, 2, 1}},
+        const bool fast = DeleteLammpsBondsBulk(empty, {{1, 2, 1}},
             [](const std::string &) { throw std::runtime_error("Unexpected cleanup"); }, reason);
         lammps_close(empty);
-        require(!fast && !reason.empty(), "Unsupported layout must report a fallback reason");
-        run_test(true);
-        run_test(false);
+        Require(!fast && !reason.empty(), "Unsupported layout must report a fallback reason");
+        RunTest(true);
+        RunTest(false);
         std::cout << "LAMMPS deletion tests passed (newton on and off)\n";
         return 0;
     } catch (const std::exception &error) {

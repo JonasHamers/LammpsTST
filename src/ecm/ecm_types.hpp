@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 #include "Vec3.hpp"
-#include "crosslinks.hpp"
+#include "crosslink_types.hpp"
 
 /** @brief Geometry and counts derived from the shared simulation parameters. */
 struct ECMGeometry {
@@ -43,7 +43,7 @@ struct ECMNetworkView {
      * @param bead_index Zero-based C++ bead index.
      * @return Zero-based material parameter index.
      */
-    int bead_fiber_type(int bead_index) const {
+    int BeadFiberType(int bead_index) const {
         return fiber_type_indices.at(bead_fiber_indices.at(bead_index));
     }
 };

@@ -12,6 +12,8 @@ INCLUDEPATH += $$ECM_DIR
 
 SOURCES += $$ECM_DIR/ecm.cpp \
            $$ECM_DIR/crosslinks.cpp \
+           $$ECM_DIR/crosslink_types.cpp \
+           $$ECM_DIR/initial_crosslinks.cpp \
            $$ECM_DIR/adhesions.cpp \
            $$ECM_DIR/lammps_engine.cpp \
            $$ECM_DIR/lammps_bond_deletion.cpp

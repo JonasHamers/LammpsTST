@@ -13,12 +13,12 @@
 namespace {
 using Key = std::tuple<std::int64_t, std::int64_t, int>;
 
-Key bond_key(std::int64_t a, std::int64_t b, int type) {
+Key BondKey(std::int64_t a, std::int64_t b, int type) {
     return {std::min(a, b), std::max(a, b), type};
 }
 
 // delete_bonds with remove also removes inactive higher-order interactions.
-bool contains_inactive(void *lmp, const char *count_name, const char *type_name, int nlocal) {
+bool ContainsInactive(void *lmp, const char *count_name, const char *type_name, int nlocal) {
     const auto *counts = static_cast<const int *>(lammps_extract_atom(lmp, count_name));
     const auto *types = static_cast<int **>(lammps_extract_atom(lmp, type_name));
     if (!counts || !types) return false;
@@ -29,7 +29,7 @@ bool contains_inactive(void *lmp, const char *count_name, const char *type_name,
 }
 
 template <typename Tag>
-bool mark_and_remove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
+bool MarkAndRemove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
                      const std::function<void(const std::string &)> &command,
                      int nlocal, int newton, std::string &fallback_reason) {
     const auto *tags = static_cast<const Tag *>(lammps_extract_atom(lmp, "id"));
@@ -45,7 +45,7 @@ bool mark_and_remove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
     for (const auto &bond : bonds) {
         if (bond.atom_a <= 0 || bond.atom_b <= 0 || bond.atom_a == bond.atom_b || bond.type <= 0)
             throw std::invalid_argument("Invalid bond in deletion list");
-        if (!selected.emplace(bond_key(bond.atom_a, bond.atom_b, bond.type), 0).second)
+        if (!selected.emplace(BondKey(bond.atom_a, bond.atom_b, bond.type), 0).second)
             throw std::invalid_argument("Duplicate bond in deletion list");
     }
 
@@ -55,7 +55,7 @@ bool mark_and_remove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
             int &type = types[i][j];
             if (type <= 0)
                 throw std::runtime_error("Bulk bond deletion cannot run with inactive bonds");
-            const auto found = selected.find(bond_key(tags[i], partners[i][j], type));
+            const auto found = selected.find(BondKey(tags[i], partners[i][j], type));
             if (found != selected.end()) {
                 ++found->second;
                 matches.push_back(&type);
@@ -67,9 +67,9 @@ bool mark_and_remove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
         if (entry.second != copies)
             throw std::runtime_error("Selected bond is missing or duplicated in LAMMPS");
 
-    if (contains_inactive(lmp, "num_angle", "angle_type", nlocal) ||
-        contains_inactive(lmp, "num_dihedral", "dihedral_type", nlocal) ||
-        contains_inactive(lmp, "num_improper", "improper_type", nlocal))
+    if (ContainsInactive(lmp, "num_angle", "angle_type", nlocal) ||
+        ContainsInactive(lmp, "num_dihedral", "dihedral_type", nlocal) ||
+        ContainsInactive(lmp, "num_improper", "improper_type", nlocal))
         throw std::runtime_error("Bulk bond deletion cannot run with inactive angles, dihedrals or impropers");
 
     // LAMMPS uses a negative bond type for an inactive bond. Its own cleanup
@@ -85,7 +85,7 @@ bool mark_and_remove(void *lmp, const std::vector<LammpsBondToDelete> &bonds,
 }
 } // namespace
 
-bool delete_lammps_bonds_bulk(
+bool DeleteLammpsBondsBulk(
     void *lmp, const std::vector<LammpsBondToDelete> &bonds,
     const std::function<void(const std::string &)> &command,
     std::string &fallback_reason) {
@@ -132,9 +132,9 @@ bool delete_lammps_bonds_bulk(
     const int id_type = lammps_extract_atom_datatype(lmp, "id");
     const int partner_type = lammps_extract_atom_datatype(lmp, "bond_atom");
     if (id_type == LAMMPS_INT && partner_type == LAMMPS_INT_2D)
-        return mark_and_remove<int>(lmp, bonds, command, nlocal, newton, fallback_reason);
+        return MarkAndRemove<int>(lmp, bonds, command, nlocal, newton, fallback_reason);
     if (id_type == LAMMPS_INT64 && partner_type == LAMMPS_INT64_2D)
-        return mark_and_remove<std::int64_t>(lmp, bonds, command, nlocal, newton, fallback_reason);
+        return MarkAndRemove<std::int64_t>(lmp, bonds, command, nlocal, newton, fallback_reason);
     fallback_reason = "LAMMPS atom IDs and bond partner IDs have unsupported or mismatched types";
     return false;
 }

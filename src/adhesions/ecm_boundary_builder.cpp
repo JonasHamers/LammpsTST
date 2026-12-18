@@ -2,6 +2,7 @@
 
 #include "ecm_boundary_builder.hpp"
 #include "ecm.hpp"
+#include "crosslink_types.hpp"
 
 #include <unordered_set>
 #include <cmath>
@@ -55,7 +56,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
     const auto required = find_required_beads(ecm);
     boundary.particles.reserve(required.size());
 
-    ecm.visit_selected_bead_positions(
+    ecm.VisitSelectedBeadPositions(
         required,
         [&](std::size_t bead_index, const double *position) {
             const int id = ecm.bead_lammps_ids.at(bead_index);
@@ -81,7 +82,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
             !ecm.bead_is_adhesion.at(second))
             continue;
 
-        const int material = ecm.bead_fiber_type(first);
+        const int material = ecm.BeadFiberType(first);
         const auto &parameters = ecm.par.ecm.fiber_type_parameters.at(material);
 
         boundary.bond_types.emplace(
@@ -115,7 +116,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
 
         boundary.bond_types.emplace(
             bond_type_id,
-            BondType(crosslink_rest_length(parameters, type.rest_length_bin),
+            BondType(CrosslinkRestLength(parameters, type.rest_length_bin),
                      parameters.stiffness));
 
         const BondId bond_id =
@@ -137,7 +138,7 @@ ECMBoundaryState ECMBoundaryBuilder::build(const ECM &ecm) const {
             !ecm.bead_is_adhesion.at(angle[2]))
             continue;
 
-        const int material = ecm.bead_fiber_type(angle[0]);
+        const int material = ecm.BeadFiberType(angle[0]);
         const auto &parameters = ecm.par.ecm.fiber_type_parameters.at(material);
 
         // ECM input stores degrees; the CPM angle calculation uses radians.

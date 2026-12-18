@@ -126,10 +126,6 @@ INIT {
         // Initialize the ECM
         InitializeECM();
         
-        if (par.adhesions.adhesions_enabled) {
-            CreateInitialAdhesions();
-        }
-
     } catch (const char *error) {
     	cerr << "Caught exception\n";
     	std::cerr << error << "\n";
@@ -175,11 +171,7 @@ TIMESTEP {
     cpm_seconds += std::chrono::duration<double>(Clock::now() - part_start).count();
     
     if (par.adhesions.adhesions_enabled) {
-        dish->CreateAdhesionsFromExtensions();
-
-        const auto interactions = dish->CPM->GetCellECMInteractions();
-        dish->ApplyAdhesionChanges(interactions);
-        dish->CPM->ResetCellECMInteractions();
+        dish->UpdateECMAdhesions();
     }
 
     part_start = Clock::now();

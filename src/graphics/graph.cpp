@@ -1,3 +1,4 @@
+#include <clocale>
 #include <iostream>
 
 #include "graph.hpp"
@@ -22,6 +23,8 @@ void start_graphics(int argc, char **argv) {
 
 #ifdef QTGRAPHICS
   QApplication a(argc, argv);
+  // Qt loads the system locale, but simulation files use decimal points.
+  std::setlocale(LC_NUMERIC, "C");
   QtGraphics g(window_size_x, window_size_y);
   a.connect(&g, SIGNAL(SimulationDone(void)), SLOT(quit(void)));
   g.show();
@@ -37,6 +40,7 @@ void start_graphics(int argc, char **argv) {
 
   #ifdef QTGLGRAPHICS
     QGuiApplication app(argc, argv);
+    std::setlocale(LC_NUMERIC, "C");
     QtGLGraphics graphics(window_size_x, window_size_y);
     graphics.show();
     app.exec();
